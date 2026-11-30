@@ -8,6 +8,7 @@ use App\Enums\StatusPesanan;
 use App\Enums\TipePesanan;
 use Database\Factories\OrderFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
@@ -116,6 +117,35 @@ class Order extends Model
         $hours = $expiryHours ?? (int) config('custom_order.expiry_hours', 24);
 
         return $this->created_at !== null && $this->created_at->copy()->addHours($hours)->isPast();
+    }
+
+    /**
+     * Apakah pesanan ini boleh memiliki ruang chat bersama penjual.
+     *
+     * Hanya pesanan custom cake (atau pesanan yang memiliki item custom)
+     * yang boleh memiliki thread chat. Pesanan kue reguler sengaja tidak
+     * memiliki ruang chat sama sekali.
+     */
+    public function hasChatRoom(): bool
+    {
+        if ($this->tipe_pesanan === TipePesanan::Custom) {
+            return true;
+        }
+
+        return $this->items()->whereNotNull('deskripsi_custom')->exists();
+    }
+
+    /**
+     * Batasi query hanya ke pesanan yang boleh memiliki ruang chat.
+     *
+     * @param  Builder<Order>  $query
+     */
+    public function scopeWithChatRoom(Builder $query): void
+    {
+        $query->where(function (Builder $query): void {
+            $query->where('tipe_pesanan', TipePesanan::Custom)
+                ->orWhereHas('items', fn (Builder $items): Builder => $items->whereNotNull('deskripsi_custom'));
+        });
     }
 
     /**

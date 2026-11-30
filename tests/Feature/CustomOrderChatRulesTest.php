@@ -412,7 +412,7 @@ class CustomOrderChatRulesTest extends TestCase
             ]));
     }
 
-    public function test_admin_chat_page_renders_order_threads_with_tipe_pesanan_labels(): void
+    public function test_admin_chat_page_only_renders_custom_order_threads(): void
     {
         $admin = User::factory()->create(['role' => 'admin']);
         [$customOrder, $customThread] = $this->createCustomOrderWithThread('081244445555', '123456');
@@ -437,12 +437,23 @@ class CustomOrderChatRulesTest extends TestCase
             ->assertOk()
             ->assertSee('Custom Cake')
             ->assertSee($customOrder->kode_pesanan)
-            ->assertSee('ACC 100% Pesanan');
+            ->assertSee('ACC 100% Pesanan')
+            ->assertDontSee('Kue Reguler')
+            ->assertDontSee($regulerOrder->kode_pesanan)
+            ->assertDontSee($regulerOrder->nama_pemesan);
 
+        // Membuka thread pesanan reguler secara langsung tidak menampilkan apa pun.
         $this->actingAs($admin)
             ->get(route('admin.chat.index', ['thread_id' => $regulerThread->id]))
             ->assertOk()
-            ->assertSee('Kue Reguler')
-            ->assertSee($regulerOrder->kode_pesanan);
+            ->assertDontSee($regulerOrder->kode_pesanan)
+            ->assertDontSee($regulerOrder->nama_pemesan);
+
+        // Polling inbox juga menyaring thread pesanan reguler.
+        $this->actingAs($admin)
+            ->getJson(route('admin.chat.threads'))
+            ->assertOk()
+            ->assertJsonFragment(['order_code' => $customOrder->kode_pesanan])
+            ->assertJsonMissing(['order_code' => $regulerOrder->kode_pesanan]);
     }
 }

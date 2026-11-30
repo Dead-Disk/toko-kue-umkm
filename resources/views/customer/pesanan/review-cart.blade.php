@@ -324,7 +324,5 @@
 
         </div>
     </main>
-
-    <x-chat-pin-modal form-id="cartCheckoutForm" />
 </body>
 </html>

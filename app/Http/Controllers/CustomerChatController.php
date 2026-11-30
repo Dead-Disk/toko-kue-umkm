@@ -44,6 +44,16 @@ class CustomerChatController extends Controller
                     $linkedOrder = Order::where('kode_pesanan', $tokenThread->order_code)->first();
                     $intendedCode = $linkedOrder?->kode_pesanan ?? $tokenThread->order_code;
 
+                    if ($linkedOrder && ! $linkedOrder->hasChatRoom()) {
+                        $this->chatService->forgetCustomerChatSession();
+
+                        return redirect()
+                            ->route('customer.chat.index')
+                            ->withErrors([
+                                'verification' => 'Ruang chat hanya tersedia untuk pesanan custom cake. Pesanan kue reguler tidak memiliki ruang chat.',
+                            ]);
+                    }
+
                     if (! $this->chatService->hasVerifiedOrderAccess($intendedCode)) {
                         // Belum ada session valid — paksa verifikasi ulang.
                         session(['customer_chat_intended_order' => $intendedCode]);
@@ -176,6 +186,9 @@ class CustomerChatController extends Controller
         $trimmedCode = trim($kode_pesanan);
         $order = Order::where('kode_pesanan', $trimmedCode)->first()
             ?? Order::whereRaw('LOWER(kode_pesanan) = ?', [strtolower($trimmedCode)])->firstOrFail();
+
+        abort_unless($order->hasChatRoom(), 404);
+
         $this->chatService->expireIfPastDue($order);
 
         $thread = ChatThread::with([
@@ -231,6 +244,14 @@ class CustomerChatController extends Controller
 
         if (! $order) {
             return $this->verificationFailed($request, 'Kombinasi Nomor WhatsApp, Kode Pesanan, dan PIN tidak cocok.');
+        }
+
+        if (! $order->hasChatRoom()) {
+            return $this->verificationFailed(
+                $request,
+                'Ruang chat hanya tersedia untuk pesanan custom cake. Pesanan kue reguler tidak memiliki ruang chat.',
+                403
+            );
         }
 
         $orderPhoneNormalized = ChatThread::normalizePhone($order->nomor_wa);
@@ -442,8 +463,8 @@ class CustomerChatController extends Controller
         }
 
         $order = Order::where('kode_pesanan', $thread->order_code)->first();
-        if (! $order || $order->tipe_pesanan !== TipePesanan::Custom) {
-            return response()->json(['error' => 'Pesanan ini bukan pesanan custom cake.'], 422);
+        if (! $order || ! $order->hasChatRoom()) {
+            return response()->json(['error' => 'Pesanan ini bukan pesanan custom cake.'], 403);
         }
 
         try {
@@ -506,6 +527,13 @@ class CustomerChatController extends Controller
         $order = null;
         if ($thread->thread_type === 'order' && filled($thread->order_code)) {
             $order = Order::where('kode_pesanan', $thread->order_code)->first();
+
+            if ($order && ! $order->hasChatRoom()) {
+                return response()->json([
+                    'error' => 'Ruang chat hanya tersedia untuk pesanan custom cake. Pesanan kue reguler tidak memiliki ruang chat.',
+                ], 403);
+            }
+
             if ($order) {
                 $this->chatService->expireIfPastDue($order);
                 if ($this->isOrderClosedForMessaging($order)) {
@@ -577,6 +605,13 @@ class CustomerChatController extends Controller
         $order = null;
         if ($thread->thread_type === 'order' && filled($thread->order_code)) {
             $order = Order::with(['items.product'])->where('kode_pesanan', $thread->order_code)->first();
+
+            if ($order && ! $order->hasChatRoom()) {
+                return response()->json([
+                    'error' => 'Ruang chat hanya tersedia untuk pesanan custom cake. Pesanan kue reguler tidak memiliki ruang chat.',
+                ], 403);
+            }
+
             if ($order) {
                 $this->chatService->expireIfPastDue($order);
             }
@@ -618,6 +653,7 @@ class CustomerChatController extends Controller
     {
         $sessionThreadId = session('customer_active_thread_id');
         abort_unless($sessionThreadId && $chatMessage->thread_id === (int) $sessionThreadId, 404);
+        abort_unless($chatMessage->thread?->isInboxEligible() ?? false, 404);
 
         $path = $chatMessage->attachment_path;
         abort_if($path === null || ! Storage::disk('local')->exists($path), 404);
@@ -668,6 +704,12 @@ class CustomerChatController extends Controller
             $activeOrder = Order::with(['items.product'])
                 ->where('kode_pesanan', $thread->order_code)
                 ->first();
+
+            if ($activeOrder !== null && ! $activeOrder->hasChatRoom()) {
+                $this->chatService->forgetCustomerChatSession();
+                $thread = null;
+                $activeOrder = null;
+            }
 
             if ($activeOrder && $this->chatService->expireIfPastDue($activeOrder)) {
                 $thread->load(['messages' => fn ($query) => $query->orderBy('id')]);
@@ -788,10 +830,10 @@ class CustomerChatController extends Controller
     /**
      * Tanggapan gagal verifikasi yang aman.
      */
-    private function verificationFailed(Request $request, string $message): JsonResponse|RedirectResponse
+    private function verificationFailed(Request $request, string $message, int $status = 422): JsonResponse|RedirectResponse
     {
         if ($request->wantsJson()) {
-            return response()->json(['error' => $message], 422);
+            return response()->json(['error' => $message], $status);
         }
 
         return back()
