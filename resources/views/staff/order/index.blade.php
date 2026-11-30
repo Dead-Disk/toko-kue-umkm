@@ -43,106 +43,106 @@
             </div>
         @endif
 
-        <!-- 4 Stat Cards Row (Desktop 4 cols, Tablet 2 cols, Mobile 1 col) -->
-        <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <!-- 4 Stat Cards Row (Desktop 4 cols, Mobile 2x2 grid) -->
+        <section class="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 mb-6">
             <!-- Stat 1: Total Pesanan -->
-            <div class="bg-white rounded-2xl p-5 shadow-xs border border-stone-200/60 hover:shadow-md transition-shadow">
-                <div class="flex items-center gap-3.5">
-                    <div class="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-[#6B0F1A] shrink-0">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div class="bg-white rounded-2xl p-3 sm:p-5 shadow-xs border border-stone-200/60 hover:shadow-md transition-shadow min-w-0 flex flex-col justify-between">
+                <div class="flex items-center gap-2 sm:gap-3.5 min-w-0">
+                    <div class="w-8 h-8 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-[#6B0F1A] shrink-0">
+                        <svg class="w-4 h-4 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z"/>
                         </svg>
                     </div>
-                    <div>
-                        <p class="text-xs text-stone-500 font-medium">Total Pesanan</p>
-                        <p class="text-2xl font-bold text-stone-900 leading-tight">
+                    <div class="min-w-0 flex-1">
+                        <p class="text-[11px] sm:text-xs text-stone-500 font-medium truncate leading-tight" title="Total Pesanan">Total Pesanan</p>
+                        <p class="text-lg sm:text-2xl font-bold text-stone-900 leading-tight truncate">
                             {{ $totalPesanan > 0 ? $totalPesanan : 128 }}
                         </p>
                     </div>
                 </div>
-                <div class="mt-3.5 pt-3 border-t border-stone-100 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div class="mt-2.5 sm:mt-3.5 pt-2 sm:pt-3 border-t border-stone-100 flex items-center gap-1 sm:gap-1.5 text-[11px] font-semibold text-emerald-600 min-w-0">
+                    <svg class="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
                     </svg>
-                    <span>12% dari bulan lalu</span>
+                    <span class="truncate leading-tight">12% dari bulan lalu</span>
                 </div>
             </div>
 
             <!-- Stat 2: Pesanan Baru (Pending) -->
-            <div class="bg-white rounded-2xl p-5 shadow-xs border border-stone-200/60 hover:shadow-md transition-shadow">
-                <div class="flex items-center gap-3.5">
-                    <div class="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-700 shrink-0">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div class="bg-white rounded-2xl p-3 sm:p-5 shadow-xs border border-stone-200/60 hover:shadow-md transition-shadow min-w-0 flex flex-col justify-between">
+                <div class="flex items-center gap-2 sm:gap-3.5 min-w-0">
+                    <div class="w-8 h-8 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-700 shrink-0">
+                        <svg class="w-4 h-4 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                     </div>
-                    <div>
-                        <div class="flex items-center gap-1.5">
-                            <p class="text-xs text-stone-500 font-medium">Pesanan Baru</p>
-                            <span class="w-2 h-2 rounded-full bg-red-500 inline-block animate-pulse"></span>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-center gap-1 sm:gap-1.5 min-w-0">
+                            <p class="text-[11px] sm:text-xs text-stone-500 font-medium truncate leading-tight" title="Pesanan Baru">Pesanan Baru</p>
+                            <span class="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-red-500 inline-block animate-pulse shrink-0"></span>
                         </div>
-                        <p class="text-2xl font-bold text-stone-900 leading-tight">
+                        <p class="text-lg sm:text-2xl font-bold text-stone-900 leading-tight truncate">
                             {{ $pesananBaru > 0 ? $pesananBaru : 18 }}
                         </p>
                     </div>
                 </div>
-                <div class="mt-3.5 pt-3 border-t border-stone-100 flex items-center gap-1.5 text-[11px] font-semibold text-amber-600">
-                    <span>Perlu konfirmasi masuk</span>
+                <div class="mt-2.5 sm:mt-3.5 pt-2 sm:pt-3 border-t border-stone-100 flex items-center gap-1 sm:gap-1.5 text-[11px] font-semibold text-amber-600 min-w-0">
+                    <span class="truncate leading-tight">Perlu konfirmasi masuk</span>
                 </div>
             </div>
 
             <!-- Stat 3: Pesanan Diproses -->
-            <div class="bg-white rounded-2xl p-5 shadow-xs border border-stone-200/60 hover:shadow-md transition-shadow">
-                <div class="flex items-center gap-3.5">
-                    <div class="w-11 h-11 rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-700 shrink-0">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div class="bg-white rounded-2xl p-3 sm:p-5 shadow-xs border border-stone-200/60 hover:shadow-md transition-shadow min-w-0 flex flex-col justify-between">
+                <div class="flex items-center gap-2 sm:gap-3.5 min-w-0">
+                    <div class="w-8 h-8 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-sky-50 border border-sky-100 flex items-center justify-center text-sky-700 shrink-0">
+                        <svg class="w-4 h-4 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
                         </svg>
                     </div>
-                    <div>
-                        <p class="text-xs text-stone-500 font-medium">Pesanan Diproses</p>
-                        <p class="text-2xl font-bold text-stone-900 leading-tight">
+                    <div class="min-w-0 flex-1">
+                        <p class="text-[11px] sm:text-xs text-stone-500 font-medium truncate leading-tight" title="Pesanan Diproses">Pesanan Diproses</p>
+                        <p class="text-lg sm:text-2xl font-bold text-stone-900 leading-tight truncate">
                             {{ $pesananProses > 0 ? $pesananProses : 42 }}
                         </p>
                     </div>
                 </div>
-                <div class="mt-3.5 pt-3 border-t border-stone-100 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div class="mt-2.5 sm:mt-3.5 pt-2 sm:pt-3 border-t border-stone-100 flex items-center gap-1 sm:gap-1.5 text-[11px] font-semibold text-emerald-600 min-w-0">
+                    <svg class="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
                     </svg>
-                    <span>8% dari bulan lalu</span>
+                    <span class="truncate leading-tight">8% dari bulan lalu</span>
                 </div>
             </div>
 
             <!-- Stat 4: Pesanan Selesai -->
-            <div class="bg-white rounded-2xl p-5 shadow-xs border border-stone-200/60 hover:shadow-md transition-shadow">
-                <div class="flex items-center gap-3.5">
-                    <div class="w-11 h-11 rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <div class="bg-white rounded-2xl p-3 sm:p-5 shadow-xs border border-stone-200/60 hover:shadow-md transition-shadow min-w-0 flex flex-col justify-between">
+                <div class="flex items-center gap-2 sm:gap-3.5 min-w-0">
+                    <div class="w-8 h-8 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-emerald-50 border border-emerald-100 flex items-center justify-center text-emerald-700 shrink-0">
+                        <svg class="w-4 h-4 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/>
                         </svg>
                     </div>
-                    <div>
-                        <p class="text-xs text-stone-500 font-medium">Pesanan Selesai</p>
-                        <p class="text-2xl font-bold text-stone-900 leading-tight">
+                    <div class="min-w-0 flex-1">
+                        <p class="text-[11px] sm:text-xs text-stone-500 font-medium truncate leading-tight" title="Pesanan Selesai">Pesanan Selesai</p>
+                        <p class="text-lg sm:text-2xl font-bold text-stone-900 leading-tight truncate">
                             {{ $pesananSelesai > 0 ? $pesananSelesai : 68 }}
                         </p>
                     </div>
                 </div>
-                <div class="mt-3.5 pt-3 border-t border-stone-100 flex items-center gap-1.5 text-[11px] font-semibold text-emerald-600">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <div class="mt-2.5 sm:mt-3.5 pt-2 sm:pt-3 border-t border-stone-100 flex items-center gap-1 sm:gap-1.5 text-[11px] font-semibold text-emerald-600 min-w-0">
+                    <svg class="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 10l7-7m0 0l7 7m-7-7v18"/>
                     </svg>
-                    <span>10% dari bulan lalu</span>
+                    <span class="truncate leading-tight">10% dari bulan lalu</span>
                 </div>
             </div>
         </section>
 
         <!-- Filter Card Container -->
-        <div class="bg-white rounded-2xl shadow-xs border border-stone-200/60 p-4 sm:p-5 mb-6 space-y-4">
+        <div class="bg-white rounded-2xl shadow-xs border border-stone-200/60 p-4 sm:p-5 mb-6 space-y-4 w-full max-w-full min-w-0">
 
             <!-- Filter Status & Tipe Quick Pills -->
-            <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-stone-100">
+            <div class="flex flex-wrap items-center justify-between gap-2.5 sm:gap-3 pb-3 border-b border-stone-100 w-full min-w-0">
                 <!-- Status Tabs -->
                 @php
                     $tabStatus = [
@@ -153,7 +153,7 @@
                         'ditolak-batal' => 'Ditolak / Batal',
                     ];
                 @endphp
-                <div class="flex flex-wrap items-center gap-1.5">
+                <div class="hidden sm:flex flex-wrap items-center gap-1.5 min-w-0">
                     @foreach ($tabStatus as $nilai => $label)
                         @php
                             $isActive = $filter === ($nilai ?: null);
@@ -170,7 +170,8 @@
                 </div>
 
                 <!-- Tipe Pesanan Tabs -->
-                <div class="flex items-center gap-1.5">
+                <span class="text-xs font-semibold text-stone-500 sm:hidden">Tipe Pesanan:</span>
+                <div class="flex flex-wrap items-center gap-1.5 min-w-0">
                     @foreach (['' => 'Semua Tipe', 'reguler' => 'Kue Reguler', 'custom' => 'Custom Cake'] as $nilai => $label)
                         @php
                             $isActiveTipe = ($filterTipe?->value) === ($nilai ?: null);
@@ -188,7 +189,7 @@
             </div>
 
             <!-- Search, Status, Payment & Date Inputs Form -->
-            <form action="{{ route('staff.pesanan.index') }}" method="GET" class="flex flex-col lg:flex-row items-stretch lg:items-center gap-3">
+            <form action="{{ route('staff.pesanan.index') }}" method="GET" class="flex flex-col lg:flex-row items-stretch lg:items-center gap-3 w-full min-w-0">
                 @if ($filter !== null)
                     <input type="hidden" name="status" value="{{ $filter }}">
                 @endif
@@ -197,7 +198,7 @@
                 @endif
 
                 <!-- Search Input -->
-                <div class="relative flex-1">
+                <div class="relative flex-1 min-w-0">
                     <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-stone-400">
                         <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
@@ -211,7 +212,7 @@
                 </div>
 
                 <!-- Dropdown Status (Optional if not using tab) -->
-                <div class="w-full lg:w-44">
+                <div class="w-full lg:w-44 shrink-0 min-w-0">
                     <select name="status" class="w-full py-2.5 px-3 text-xs rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#6B0F1A]/20 focus:border-[#6B0F1A] text-stone-700 font-medium">
                         <option value="">Semua Status</option>
                         <option value="pending" @selected(request('status') === 'pending')>Pesanan Baru (Pending)</option>
@@ -224,7 +225,7 @@
                 </div>
 
                 <!-- Dropdown Metode Pembayaran -->
-                <div class="w-full lg:w-48">
+                <div class="w-full lg:w-48 shrink-0 min-w-0">
                     <select name="metode_pembayaran" class="w-full py-2.5 px-3 text-xs rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#6B0F1A]/20 focus:border-[#6B0F1A] text-stone-700 font-medium">
                         <option value="">Semua Metode Pembayaran</option>
                         <option value="transfer_bank" @selected(request('metode_pembayaran') === 'transfer_bank')>Transfer Bank</option>
@@ -234,37 +235,37 @@
                 </div>
 
                 <!-- Date Range Inputs -->
-                <div class="flex items-center gap-2">
-                    <div class="relative">
+                <div class="flex items-center gap-2 w-full lg:w-auto min-w-0">
+                    <div class="relative flex-1 lg:w-36 min-w-0">
                         <input type="date"
                                id="start_date"
                                name="start_date"
                                value="{{ request('start_date') }}"
                                title="Dari Tanggal"
-                               class="py-2 px-3 text-xs rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#6B0F1A]/20 focus:border-[#6B0F1A] text-stone-700">
+                               class="w-full py-2 px-2.5 sm:px-3 text-xs rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#6B0F1A]/20 focus:border-[#6B0F1A] text-stone-700 cursor-pointer">
                     </div>
-                    <span class="text-xs text-stone-400">-</span>
-                    <div class="relative">
+                    <span class="text-xs text-stone-400 shrink-0">-</span>
+                    <div class="relative flex-1 lg:w-36 min-w-0">
                         <input type="date"
                                id="end_date"
                                name="end_date"
                                value="{{ request('end_date') }}"
                                title="Sampai Tanggal"
-                               class="py-2 px-3 text-xs rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#6B0F1A]/20 focus:border-[#6B0F1A] text-stone-700">
+                               class="w-full py-2 px-2.5 sm:px-3 text-xs rounded-xl border border-stone-200 bg-stone-50/50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#6B0F1A]/20 focus:border-[#6B0F1A] text-stone-700 cursor-pointer">
                     </div>
                 </div>
 
                 <!-- Submit & Reset Buttons -->
-                <div class="flex items-center gap-2 shrink-0">
+                <div class="flex items-center gap-2 w-full lg:w-auto shrink-0 min-w-0">
                     <button type="submit"
-                            class="inline-flex items-center justify-center gap-1.5 bg-[#6B0F1A] hover:bg-[#520A13] text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xs transition-colors">
+                            class="flex-1 lg:flex-initial inline-flex items-center justify-center gap-1.5 bg-[#6B0F1A] hover:bg-[#520A13] text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xs transition-colors">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
                         </svg>
                         <span>Filter</span>
                     </button>
                     <a href="{{ route('staff.pesanan.index', array_filter(['status' => $filter, 'type' => $filterTipe?->value])) }}"
-                       class="px-3.5 py-2.5 text-xs font-semibold rounded-xl border border-stone-200 hover:bg-stone-50 text-stone-600 transition-colors">
+                       class="flex-1 lg:flex-initial px-3.5 py-2.5 text-xs font-semibold rounded-xl border border-stone-200 hover:bg-stone-50 text-stone-600 transition-colors text-center shrink-0">
                         Reset
                     </a>
                 </div>
@@ -272,7 +273,7 @@
         </div>
 
         <!-- Orders Table Card -->
-        <div class="bg-white rounded-2xl shadow-xs border border-stone-200/60 overflow-hidden">
+        <div class="bg-white rounded-2xl shadow-xs border border-stone-200/60 overflow-hidden w-full max-w-full min-w-0">
             <div class="p-4 sm:p-5 border-b border-stone-100 flex items-center justify-between">
                 <div class="flex items-center gap-2">
                     <h2 class="text-sm sm:text-base font-bold text-[#5A121A]">

@@ -20,7 +20,7 @@
         </div>
 
         <a href="{{ route('staff.produk.index') }}"
-           class="inline-flex items-center gap-1.5 self-start px-4 py-2.5 rounded-xl bg-white border border-stone-200 hover:bg-stone-50 text-stone-700 text-xs font-semibold shadow-xs transition-colors">
+           class="inline-flex items-center gap-1.5 w-full sm:w-auto justify-center self-start px-4 py-2.5 rounded-xl bg-white border border-stone-200 hover:bg-stone-50 text-stone-700 text-xs font-semibold shadow-xs transition-colors">
             <svg class="w-4 h-4 text-stone-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
             </svg>
@@ -29,42 +29,42 @@
     </div>
 
     <!-- Summary Cards -->
-    <section class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-6">
-        <div class="bg-white rounded-2xl p-5 shadow-xs border border-stone-200/60">
-            <div class="flex items-center gap-3.5">
-                <div class="w-11 h-11 rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-[#6B0F1A] shrink-0">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <section class="grid grid-cols-2 gap-2.5 sm:gap-4 mb-6">
+        <div class="bg-white rounded-2xl p-3 sm:p-5 shadow-xs border border-stone-200/60 min-w-0 flex flex-col justify-between">
+            <div class="flex items-center gap-2 sm:gap-3.5 min-w-0">
+                <div class="w-8 h-8 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-rose-50 border border-rose-100 flex items-center justify-center text-[#6B0F1A] shrink-0">
+                    <svg class="w-4 h-4 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/>
                     </svg>
                 </div>
-                <div>
-                    <p class="text-xs text-stone-500 font-medium">Total Kategori</p>
-                    <p class="text-2xl font-bold text-stone-900 leading-tight">{{ $totalKategori }}</p>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[11px] sm:text-xs text-stone-500 font-medium truncate leading-tight" title="Total Kategori">Total Kategori</p>
+                    <p class="text-lg sm:text-2xl font-bold text-stone-900 leading-tight truncate">{{ $totalKategori }}</p>
                 </div>
             </div>
         </div>
 
-        <div class="bg-white rounded-2xl p-5 shadow-xs border border-stone-200/60">
-            <div class="flex items-center gap-3.5">
-                <div class="w-11 h-11 rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-700 shrink-0">
-                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+        <div class="bg-white rounded-2xl p-3 sm:p-5 shadow-xs border border-stone-200/60 min-w-0 flex flex-col justify-between">
+            <div class="flex items-center gap-2 sm:gap-3.5 min-w-0">
+                <div class="w-8 h-8 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-700 shrink-0">
+                    <svg class="w-4 h-4 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
                     </svg>
                 </div>
-                <div>
-                    <p class="text-xs text-stone-500 font-medium">Total Produk</p>
-                    <p class="text-2xl font-bold text-stone-900 leading-tight">{{ $totalProduk }}</p>
+                <div class="min-w-0 flex-1">
+                    <p class="text-[11px] sm:text-xs text-stone-500 font-medium truncate leading-tight" title="Total Produk">Total Produk</p>
+                    <p class="text-lg sm:text-2xl font-bold text-stone-900 leading-tight truncate">{{ $totalProduk }}</p>
                 </div>
             </div>
         </div>
     </section>
 
     <!-- Category Grid -->
-    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
         @forelse ($categories as $category)
-            <div class="bg-white rounded-2xl p-5 shadow-xs border border-stone-200/60 hover:shadow-md transition-shadow flex flex-col justify-between">
-                <div class="flex items-start gap-3.5">
-                    <div class="w-14 h-14 rounded-2xl overflow-hidden bg-[#FAF2EE] border border-stone-100 shrink-0 flex items-center justify-center">
+            <div class="bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-stone-200/60 hover:shadow-md transition-shadow flex flex-col justify-between">
+                <div class="flex items-start gap-3 sm:gap-3.5">
+                    <div class="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl overflow-hidden bg-[#FAF2EE] border border-stone-100 shrink-0 flex items-center justify-center">
                         @if ($category->foto_url)
                             <img src="{{ $category->foto_url }}" alt="{{ $category->nama_kategori }}" class="w-full h-full object-cover">
                         @else
@@ -97,13 +97,13 @@
                 </div>
 
                 <a href="{{ route('staff.produk.index', ['category_id' => $category->id]) }}"
-                   class="mt-4 inline-flex items-center justify-center gap-1.5 w-full px-3.5 py-2 rounded-xl bg-[#FAF2EE] hover:bg-[#F4E1D9] text-[#6B0F1A] text-xs font-semibold border border-[#6B0F1A]/15 transition-colors">
+                   class="mt-3 sm:mt-4 inline-flex items-center justify-center gap-1.5 w-full px-3.5 py-2 rounded-xl bg-[#FAF2EE] hover:bg-[#F4E1D9] text-[#6B0F1A] text-xs font-semibold border border-[#6B0F1A]/15 transition-colors">
                     <span>Lihat Produk Kategori Ini</span>
                     <span>→</span>
                 </a>
             </div>
         @empty
-            <div class="sm:col-span-2 xl:col-span-3 bg-white rounded-2xl p-10 text-center border border-stone-200/60">
+            <div class="sm:col-span-2 xl:col-span-3 bg-white rounded-2xl p-8 sm:p-10 text-center border border-stone-200/60">
                 <div class="w-14 h-14 rounded-2xl bg-stone-100 flex items-center justify-center text-stone-400 mx-auto mb-3">
                     <svg class="w-7 h-7" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z"/>
