@@ -103,6 +103,33 @@
                 @endif
             </div>
 
+            @if ($thread)
+                {{-- Notifikasi sesi chat: menggantikan alert() agar tidak mengganggu percakapan --}}
+                <div id="chatSessionNotice"
+                     class="hidden shrink-0 items-start gap-2.5 border-b border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 sm:px-6 lg:px-8"
+                     role="status"
+                     aria-live="polite">
+                    <svg class="mt-0.5 w-4 h-4 shrink-0 text-amber-600" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.93 2h13.86a2 2 0 001.73-3l-6.93-12a2 2 0 00-3.46 0L3.27 14a2 2 0 001.73 3z"/>
+                    </svg>
+                    <div class="min-w-0 flex-1">
+                        <p id="chatSessionNoticeText" class="font-medium leading-snug"></p>
+                        <div class="mt-1.5 flex flex-wrap items-center gap-3">
+                            <button type="button"
+                                    id="chatSessionNoticeRetry"
+                                    class="font-semibold text-[#6B0F1A] underline underline-offset-2 hover:text-[#520912] cursor-pointer">
+                                Muat ulang obrolan
+                            </button>
+                            <a id="chatSessionNoticeAction"
+                               href="{{ route('customer.chat.index') }}"
+                               class="hidden font-semibold text-[#6B0F1A] underline underline-offset-2 hover:text-[#520912]">
+                                Buka verifikasi
+                            </a>
+                        </div>
+                    </div>
+                </div>
+            @endif
+
             @if (! $thread)
                 {{-- Form Gerbang Keamanan: Pilihan 2 Mode (Verifikasi Pesanan vs Tanya Pra-Order) --}}
                 <div class="flex-1 overflow-y-auto p-3 sm:p-5 lg:p-6 flex flex-col justify-start items-center bg-[#FAF2EE]/30 custom-scrollbar">
@@ -492,63 +519,20 @@
                         </div>
                     @endif
 
+                    <button type="button"
+                            id="customerJumpToLatest"
+                            class="hidden sticky bottom-2 z-20 mx-auto mb-2 flex items-center gap-1.5 rounded-full bg-[#6B0F1A] px-3.5 py-1.5 text-[11px] font-bold text-white shadow-lg transition hover:bg-[#520912] cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3"/>
+                        </svg>
+                        Pesan terbaru
+                    </button>
+
                     <div id="messagesList" class="space-y-3 sm:space-y-4 max-w-5xl mx-auto w-full">
-                        @foreach ($thread->messages as $msg)
-                            @php
-                                $isCustomer = $msg->sender_type === 'customer';
-                                $isSystem = $msg->sender_type === 'system';
-                            @endphp
-                            @if ($isSystem)
-                                <div id="msg-{{ $msg->id }}" data-message-id="{{ $msg->id }}" class="flex justify-center">
-                                    <div class="max-w-xl rounded-2xl px-4 py-2 text-[11px] sm:text-xs bg-amber-50 text-amber-900 border border-amber-200/80 text-center shadow-2xs">
-                                        <p class="whitespace-pre-wrap leading-relaxed">{{ $msg->message }}</p>
-                                        <span class="block text-[10px] text-amber-700/70 mt-0.5">{{ $msg->created_at->format('H:i') }}</span>
-                                    </div>
-                                </div>
-                            @else
-                            <div id="msg-{{ $msg->id }}" data-message-id="{{ $msg->id }}" class="flex flex-col {{ $isCustomer ? 'items-end' : 'items-start' }}">
-                                <div class="max-w-[88%] sm:max-w-[78%] md:max-w-[68%] lg:max-w-[58%] rounded-2xl px-3.5 sm:px-4.5 py-2.5 sm:py-3 text-xs sm:text-sm shadow-2xs break-words {{ $isCustomer ? 'bg-[#6B0F1A] text-white rounded-br-xs' : 'bg-white text-stone-800 border border-[#F4E1D9] rounded-bl-xs' }}">
-                                    @if (! $isCustomer)
-                                        <div class="flex items-center gap-1.5 mb-1.5 pb-1 border-b border-stone-100">
-                                            <span class="font-bold text-[11px] sm:text-xs text-[#6B0F1A]">Toko Kue Nak Mbarep</span>
-                                            <span class="text-[9px] sm:text-[10px] px-1.5 py-0.5 bg-rose-50 text-[#6B0F1A] font-bold rounded">Penjual</span>
-                                        </div>
-                                    @endif
-                                    @if ($msg->attachment_path)
-                                        <a href="{{ route('customer.chat.attachment', $msg, false) }}" target="_blank" rel="noopener">
-                                            <img src="{{ route('customer.chat.attachment', $msg, false) }}"
-                                                 alt="Lampiran chat"
-                                                 loading="lazy"
-                                                 class="mb-2 max-h-60 sm:max-h-80 lg:max-h-96 max-w-full rounded-xl object-contain border border-stone-100">
-                                        </a>
-                                    @endif
-                                    @if (filled($msg->message))
-                                        <p class="whitespace-pre-wrap leading-relaxed">{{ $msg->message }}</p>
-                                    @endif
-                                    <div class="text-[10px] sm:text-[11px] mt-1 flex items-center justify-end gap-1.5 {{ $isCustomer ? 'text-rose-200' : 'text-stone-400' }}">
-                                        <span>{{ $msg->created_at->format('H:i') }}</span>
-                                        @if ($isCustomer)
-                                            @if ($msg->is_read)
-                                                <span class="read-status inline-flex items-center gap-0.5 text-sky-300 font-medium" data-is-read="1">
-                                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M2 12l5 5L17 7M9 12l5 5L22 7"/>
-                                                    </svg>
-                                                    <span>Dibaca</span>
-                                                </span>
-                                            @else
-                                                <span class="read-status inline-flex items-center gap-0.5 text-rose-200/80" data-is-read="0">
-                                                    <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
-                                                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
-                                                    </svg>
-                                                    <span>Terkirim</span>
-                                                </span>
-                                            @endif
-                                        @endif
-                                    </div>
-                                </div>
-                            </div>
-                            @endif
-                        @endforeach
+                        @include('customer.chat.messages', [
+                            'thread' => $thread,
+                            'storeSenderName' => $storeSenderName,
+                        ])
                     </div>
                 </div>
 
@@ -561,6 +545,8 @@
                     @endif
                     <form id="sendMessageForm" class="flex items-end gap-1.5 sm:gap-3 max-w-5xl mx-auto w-full {{ $isClosedOrder ? 'hidden' : '' }}" novalidate>
                         @csrf
+                        <input type="hidden" name="thread_id" value="{{ $thread->id }}">
+                        <input type="hidden" name="thread_token" value="{{ $thread->plainAccessToken }}">
                         <textarea id="messageInput"
                                   name="message"
                                   rows="1"
@@ -620,6 +606,8 @@
 
                 <form id="addCustomItemForm" action="{{ route('customer.chat.items.store') }}" method="POST" enctype="multipart/form-data" class="p-5 space-y-4 overflow-y-auto">
                     @csrf
+                    <input type="hidden" name="thread_id" value="{{ $thread->id }}">
+                    <input type="hidden" name="thread_token" value="{{ $thread->plainAccessToken }}">
                     <div id="addCustomItemError" class="hidden p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-medium"></div>
 
                     <div>
@@ -692,6 +680,7 @@
         document.addEventListener('DOMContentLoaded', function () {
             const messagesContainer = document.getElementById('chatMessagesContainer');
             const messagesList = document.getElementById('messagesList');
+            const jumpToLatestButton = document.getElementById('customerJumpToLatest');
             const sendForm = document.getElementById('sendMessageForm');
             const messageInput = document.getElementById('messageInput');
             const sendBtn = document.getElementById('sendBtn');
@@ -701,6 +690,198 @@
             const removeImageButton = document.getElementById('customerRemoveImage');
             const sendUrl = "{{ route('customer.chat.send', [], false) }}";
             const pollUrl = "{{ route('customer.chat.poll', [], false) }}";
+            const pollThreadId = {{ (int) $thread->id }};
+            const pollThreadToken = @json($thread->plainAccessToken);
+            const storeSenderName = @json($storeSenderName);
+            const sessionNotice = document.getElementById('chatSessionNotice');
+            const sessionNoticeText = document.getElementById('chatSessionNoticeText');
+            const sessionNoticeRetry = document.getElementById('chatSessionNoticeRetry');
+            const sessionNoticeAction = document.getElementById('chatSessionNoticeAction');
+
+            function escapeHtml(value) {
+                return String(value ?? '')
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;")
+                    .replace(/'/g, "&#039;");
+            }
+
+            function displayedMessageId() {
+                const ids = Array.from(messagesList.children)
+                    .map(element => Number(element.dataset.messageId))
+                    .filter(Number.isFinite);
+
+                return ids.length ? Math.max(...ids) : 0;
+            }
+
+            let knownLatestMessageId = displayedMessageId();
+            let knownMessageCount = messagesList.querySelectorAll('[data-message-id]').length;
+
+            function noteRenderedMessages() {
+                knownLatestMessageId = Math.max(knownLatestMessageId, displayedMessageId());
+                knownMessageCount = messagesList.querySelectorAll('[data-message-id]').length;
+            }
+
+            function isNearLatestMessage() {
+                if (!messagesContainer) return true;
+
+                return messagesContainer.scrollHeight - messagesContainer.scrollTop - messagesContainer.clientHeight < 140;
+            }
+
+            function showJumpToLatest() {
+                jumpToLatestButton?.classList.remove('hidden');
+            }
+
+            function hideJumpToLatest() {
+                jumpToLatestButton?.classList.add('hidden');
+            }
+
+            function scrollToLatestMessage(force = false) {
+                if (!messagesContainer) return;
+
+                if (!force && !isNearLatestMessage()) {
+                    showJumpToLatest();
+                    return;
+                }
+
+                messagesContainer.scrollTop = messagesContainer.scrollHeight;
+                hideJumpToLatest();
+            }
+
+            function replaceMessagesList(html) {
+                const shouldFollowLatest = isNearLatestMessage();
+                const previousScrollTop = messagesContainer?.scrollTop ?? 0;
+
+                messagesList.innerHTML = html;
+                noteRenderedMessages();
+
+                if (shouldFollowLatest) {
+                    requestAnimationFrame(() => scrollToLatestMessage(true));
+                } else {
+                    if (messagesContainer) {
+                        messagesContainer.scrollTop = previousScrollTop;
+                    }
+                    showJumpToLatest();
+                }
+            }
+
+            jumpToLatestButton?.addEventListener('click', () => scrollToLatestMessage(true));
+            messagesContainer?.addEventListener('scroll', () => {
+                if (isNearLatestMessage()) {
+                    hideJumpToLatest();
+                }
+            }, { passive: true });
+
+            const sessionRecoveryKey = `customer-chat-recovered-${pollThreadId}`;
+            const csrfRecoveryKey = `customer-chat-csrf-recovered-${pollThreadId}`;
+            let sessionRecoveryPending = false;
+            let csrfRecoveryPending = false;
+
+            function hasRecoveredSessionOnce() {
+                try {
+                    return sessionStorage.getItem(sessionRecoveryKey) === '1';
+                } catch (e) {
+                    return false;
+                }
+            }
+
+            function rememberSessionRecovery() {
+                try {
+                    sessionStorage.setItem(sessionRecoveryKey, '1');
+                } catch (e) {
+                    // Storage privat/browser bisa menolak penulisan; banner tetap tampil.
+                }
+            }
+
+            function clearSessionRecovery() {
+                try {
+                    sessionStorage.removeItem(sessionRecoveryKey);
+                } catch (e) {
+                    // Abaikan bila storage tidak tersedia.
+                }
+            }
+
+            function hasRecoveredCsrfOnce() {
+                try {
+                    return sessionStorage.getItem(csrfRecoveryKey) === '1';
+                } catch (e) {
+                    return false;
+                }
+            }
+
+            function rememberCsrfRecovery() {
+                try {
+                    sessionStorage.setItem(csrfRecoveryKey, '1');
+                } catch (e) {
+                    // Abaikan bila storage tidak tersedia.
+                }
+            }
+
+            function clearCsrfRecovery() {
+                try {
+                    sessionStorage.removeItem(csrfRecoveryKey);
+                } catch (e) {
+                    // Abaikan bila storage tidak tersedia.
+                }
+            }
+
+            function showChatSessionNotice(data) {
+                // 403 bisa terjadi karena tab verifikasi lain mengubah sesi. Jangan
+                // matikan polling permanen: begitu sesi pulih, pesan berikutnya
+                // tetap harus masuk ke halaman chat yang sudah terbuka ini.
+                if (!sessionNotice || !sessionNoticeText) {
+                    return;
+                }
+
+                sessionNoticeText.textContent = data?.error
+                    || 'Sesi obrolan perlu disinkronkan ulang. Silakan muat ulang halaman ini.';
+
+                if (sessionNoticeAction) {
+                    if (data?.redirect_url) {
+                        sessionNoticeAction.href = data.redirect_url;
+                        sessionNoticeAction.classList.remove('hidden');
+                    } else {
+                        sessionNoticeAction.classList.add('hidden');
+                    }
+                }
+
+                sessionNotice.classList.remove('hidden');
+                sessionNotice.classList.add('flex');
+
+                // Salah sinkron sesi masih bisa dipulihkan dengan satu reload aman.
+                // Flag di sessionStorage mencegah reload berulang bila masalahnya permanen.
+                if (data?.retryable && !hasRecoveredSessionOnce() && !sessionRecoveryPending) {
+                    rememberSessionRecovery();
+                    sessionRecoveryPending = true;
+                    window.setTimeout(() => window.location.reload(), 800);
+                }
+            }
+
+            // Logout/login penjual mengganti CSRF token. Grant chat tetap valid,
+            // jadi cukup muat ulang sekali untuk mendapatkan token baru tanpa PIN.
+            function refreshPageForFreshCsrf() {
+                if (!sessionNotice || !sessionNoticeText) {
+                    return;
+                }
+
+                sessionNoticeText.textContent = 'Sesi halaman diperbarui. Obrolan akan dimuat ulang sebentar.';
+                sessionNoticeAction?.classList.add('hidden');
+                sessionNotice.classList.remove('hidden');
+                sessionNotice.classList.add('flex');
+
+                if (!hasRecoveredCsrfOnce() && !csrfRecoveryPending) {
+                    rememberCsrfRecovery();
+                    csrfRecoveryPending = true;
+                    window.setTimeout(() => window.location.reload(), 800);
+                }
+            }
+
+            sessionNoticeRetry?.addEventListener('click', () => {
+                clearSessionRecovery();
+                clearCsrfRecovery();
+                window.location.reload();
+            });
 
             if (sendForm.dataset.handlersAttached === 'true') return;
             sendForm.dataset.handlersAttached = 'true';
@@ -740,6 +921,7 @@
 
             let isSending = false;
             let activePoll = null;
+            let pollTimer = null;
             let imagePreviewUrl = null;
 
             function clearImagePreview() {
@@ -772,12 +954,7 @@
 
             removeImageButton.addEventListener('click', clearImagePreview);
 
-            function scrollToBottom() {
-                if (messagesContainer) {
-                    messagesContainer.scrollTop = messagesContainer.scrollHeight;
-                }
-            }
-            scrollToBottom();
+            scrollToLatestMessage(true);
 
             // Auto expand textarea
             messageInput.addEventListener('input', function() {
@@ -836,8 +1013,12 @@
                         : null;
 
                     if (response.status === 403) {
-                        alert('Sesi obrolan Anda telah berakhir. Halaman akan dimuat ulang.');
-                        window.location.reload();
+                        showChatSessionNotice(data);
+                        return;
+                    }
+
+                    if (response.status === 419) {
+                        refreshPageForFreshCsrf();
                         return;
                     }
 
@@ -851,8 +1032,9 @@
                         throw new Error(`Respons server tidak valid (HTTP ${response.status}).`);
                     }
 
+                    clearCsrfRecovery();
                     appendMessage(data.message);
-                    scrollToBottom();
+                    scrollToLatestMessage(true);
                     messageInput.value = '';
                     messageInput.style.height = 'auto';
                     clearImagePreview();
@@ -894,12 +1076,13 @@
 
                 if (msg.is_system) {
                     wrapper.className = 'flex justify-center';
-                    const sanitizedSystemMsg = (msg.message || '').replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                    const sanitizedSystemMsg = escapeHtml(msg.message);
                     wrapper.innerHTML = `<div class="max-w-xl rounded-2xl px-4 py-2 text-[11px] sm:text-xs bg-amber-50 text-amber-900 border border-amber-200/80 text-center shadow-2xs"><p class="whitespace-pre-wrap leading-relaxed">${sanitizedSystemMsg}</p><span class="block text-[10px] text-amber-700/70 mt-0.5">${msg.created_at}</span></div>`;
                     const nextMessage = Array.from(messagesList.children).find(
                         messageElement => Number(messageElement.dataset.messageId) > Number(msg.id)
                     );
                     messagesList.insertBefore(wrapper, nextMessage || null);
+                    noteRenderedMessages();
                     return;
                 }
 
@@ -911,9 +1094,12 @@
 
                 let html = '';
                 if (!msg.is_mine) {
+                    const senderName = escapeHtml(msg.sender_name || storeSenderName);
+                    const senderBadge = escapeHtml(msg.sender_badge || (msg.sender_type === 'staff' ? 'Staf Penjual' : 'Penjual'));
+
                     html += `<div class="flex items-center gap-1.5 mb-1.5 pb-1 border-b border-stone-100">
-                        <span class="font-bold text-[11px] sm:text-xs text-[#6B0F1A]">Toko Kue Nak Mbarep</span>
-                        <span class="text-[9px] sm:text-[10px] px-1.5 py-0.5 bg-rose-50 text-[#6B0F1A] font-bold rounded">Penjual</span>
+                        <span class="font-bold text-[11px] sm:text-xs text-[#6B0F1A]">${senderName}</span>
+                        <span class="text-[9px] sm:text-[10px] px-1.5 py-0.5 bg-rose-50 text-[#6B0F1A] font-bold rounded">${senderBadge}</span>
                     </div>`;
                 }
                 if (msg.attachment_url) {
@@ -922,8 +1108,7 @@
                              </a>`;
                 }
                 if (msg.message) {
-                    const sanitizedMsg = msg.message.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-                    html += `<p class="whitespace-pre-wrap leading-relaxed">${sanitizedMsg}</p>`;
+                    html += `<p class="whitespace-pre-wrap leading-relaxed">${escapeHtml(msg.message)}</p>`;
                 }
                 const readStatusHtml = msg.is_mine ? renderReadStatusHtml(Boolean(msg.is_read)) : '';
                 html += `<div class="text-[10px] sm:text-[11px] mt-1 flex items-center justify-end gap-1.5 ${msg.is_mine ? 'text-rose-200' : 'text-stone-400'}"><span>${msg.created_at}</span>${readStatusHtml}</div>`;
@@ -934,6 +1119,7 @@
                     messageElement => Number(messageElement.dataset.messageId) > Number(msg.id)
                 );
                 messagesList.insertBefore(wrapper, nextMessage || null);
+                noteRenderedMessages();
             }
 
             // Polling interval 3.5 detik untuk pesan baru
@@ -942,14 +1128,28 @@
 
                 const pollRequest = (async function() {
                     try {
-                        const response = await fetch(pollUrl, {
+                        const cursor = displayedMessageId();
+                        const pollParams = new URLSearchParams({ thread_id: String(pollThreadId) });
+                        if (pollThreadToken) {
+                            pollParams.set('thread_token', pollThreadToken);
+                        }
+                        if (cursor > 0) {
+                            pollParams.set('last_id', String(cursor));
+                        }
+                        const response = await fetch(`${pollUrl}?${pollParams.toString()}`, {
                             headers: { 'Accept': 'application/json' }
                         });
+                        if (response.status === 403) {
+                            showChatSessionNotice(await response.json().catch(() => null));
+                            return;
+                        }
                         if (!response.ok) {
                             throw new Error(`Polling pesan gagal (HTTP ${response.status}).`);
                         }
 
                         const data = await response.json();
+                        clearSessionRecovery();
+                        clearCsrfRecovery();
                         if (data.order) {
                             const statusBadge = document.getElementById('orderStatusBadge');
                             const summaryTotal = document.getElementById('orderSummaryTotal');
@@ -969,8 +1169,17 @@
                                 sendForm.classList.add('hidden');
                             }
                         }
-                        let hasNew = false;
-                        if (data.messages && data.messages.length > 0) {
+                        const responseLatestId = Number(data.latest_message_id ?? 0);
+                        const responseMessageCount = Number(data.message_count ?? knownMessageCount);
+                        const hasNewSnapshot = responseLatestId > knownLatestMessageId
+                            || (Number.isFinite(responseMessageCount) && responseMessageCount !== knownMessageCount);
+
+                        if (hasNewSnapshot && typeof data.messages_html === 'string') {
+                            // Server mengirim potongan box pesan yang sudah ter-render;
+                            // hanya daftar pesan yang diganti, input dan sesi tetap utuh.
+                            replaceMessagesList(data.messages_html);
+                        } else if (Array.isArray(data.messages) && data.messages.length > 0) {
+                            let hasNew = false;
                             data.messages.forEach(msg => {
                                 const existingEl = document.getElementById('msg-' + msg.id);
                                 if (!existingEl) {
@@ -984,8 +1193,27 @@
                                 }
                             });
                             if (hasNew) {
-                                scrollToBottom();
+                                scrollToLatestMessage();
                             }
+                            noteRenderedMessages();
+                        }
+
+                        if (Number.isFinite(responseLatestId)) {
+                            knownLatestMessageId = Math.max(knownLatestMessageId, responseLatestId);
+                        }
+                        if (Number.isFinite(responseMessageCount)) {
+                            knownMessageCount = responseMessageCount;
+                        }
+                        if (Array.isArray(data.read_message_ids)) {
+                            data.read_message_ids.forEach(id => {
+                                const existingEl = document.getElementById('msg-' + id);
+                                if (!existingEl) return;
+
+                                const statusEl = existingEl.querySelector('.read-status');
+                                if (statusEl && statusEl.dataset.isRead !== '1') {
+                                    statusEl.outerHTML = renderReadStatusHtml(true);
+                                }
+                            });
                         }
                     } catch (e) {
                         console.warn('Polling customer chat gagal; akan dicoba kembali:', e);
@@ -1002,7 +1230,7 @@
                 }
             }
 
-            setInterval(pollMessages, 3500);
+            pollTimer = setInterval(pollMessages, 3500);
 
             // Modal Tambah Item Kue Kustom di dalam Chat Aktif
             const addModal = document.getElementById('addCustomItemModal');
@@ -1095,13 +1323,22 @@
                             body: formData,
                         });
                         const data = await response.json();
+                        if (response.status === 403) {
+                            showChatSessionNotice(data);
+                            return;
+                        }
+                        if (response.status === 419) {
+                            refreshPageForFreshCsrf();
+                            return;
+                        }
                         if (!response.ok) {
                             const firstErr = data?.errors ? Object.values(data.errors).flat()[0] : null;
                             throw new Error(firstErr || data?.error || 'Gagal menambahkan item.');
                         }
+                        clearCsrfRecovery();
                         if (data.message) {
                             appendMessage(data.message);
-                            scrollToBottom();
+                            scrollToLatestMessage(true);
                         }
                         if (data.order) {
                             const metaEl = document.getElementById('orderSummaryMeta');

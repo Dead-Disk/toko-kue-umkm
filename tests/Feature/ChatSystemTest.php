@@ -10,9 +10,12 @@ use App\Models\CakeOption;
 use App\Models\Category;
 use App\Models\ChatMessage;
 use App\Models\ChatThread;
+use App\Models\CustomerChatGrant;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\StoreSetting;
 use App\Models\User;
+use App\Services\CustomOrderChatService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
@@ -193,7 +196,7 @@ class ChatSystemTest extends TestCase
             ->assertOk();
 
         // Sesi chat otomatis terverifikasi untuk order tersebut
-        $this->assertEquals('ORD-20261126-8888', session('customer_verified_order'));
+        $this->assertEquals('ORD-20261126-8888', session('customer_chat_order'));
         $this->assertNotNull(session('customer_active_thread_id'));
 
         // Buka chat, langsung masuk ke thread pesanan tanpa form verifikasi
@@ -216,7 +219,7 @@ class ChatSystemTest extends TestCase
             ->assertOk()
             ->assertDontSee('Chat Penjual Mengenai Custom Cake Ini');
 
-        $this->assertNull(session('customer_verified_order'));
+        $this->assertNull(session('customer_chat_order'));
         $this->assertNull(session('customer_active_thread_id'));
         $this->assertDatabaseMissing('chat_threads', [
             'order_code' => $order->kode_pesanan,
@@ -276,7 +279,7 @@ class ChatSystemTest extends TestCase
         $this->assertNotEmpty($message->attachment_path);
         Storage::disk('local')->assertExists($message->attachment_path);
 
-        $attachmentUrl = route('customer.chat.attachment', $message, false);
+        $attachmentUrl = route('customer.chat.attachment', $message, false).'?thread_id='.$message->thread_id;
         $response->assertJsonPath('message.attachment_url', $attachmentUrl);
         $this->get($attachmentUrl)->assertOk();
 
@@ -567,7 +570,7 @@ class ChatSystemTest extends TestCase
 
         $replyResponse->assertOk()
             ->assertJsonPath('message.sender_type', 'staff')
-            ->assertJsonPath('message.sender_badge', 'Staf - Nisa Staff');
+            ->assertJsonPath('message.sender_badge', 'Staf');
 
         $this->assertDatabaseHas('chat_messages', [
             'thread_id' => $thread->id,
@@ -727,8 +730,8 @@ class ChatSystemTest extends TestCase
 
         // 3. Session browser otomatis terverifikasi untuk chat pesanan tersebut
         $this->assertEquals($thread->id, session('customer_active_thread_id'));
-        $this->assertEquals('6281234567890', session('customer_verified_phone'));
-        $this->assertEquals($order->kode_pesanan, session('customer_verified_order'));
+        $this->assertEquals('6281234567890', session('customer_chat_phone'));
+        $this->assertEquals($order->kode_pesanan, session('customer_chat_order'));
 
         // 4. Buka halaman chat, langsung melihat template tanpa perlu verifikasi ulang
         $this->get(route('customer.chat.index'))
@@ -752,8 +755,8 @@ class ChatSystemTest extends TestCase
 
         session([
             'customer_active_thread_id' => $thread->id,
-            'customer_verified_phone' => '6281234567890',
-            'customer_verified_order' => 'ORD-OLD-999',
+            'customer_chat_phone' => '6281234567890',
+            'customer_chat_order' => 'ORD-OLD-999',
         ]);
 
         // Pembeli mengklik tautan "Chat Penjual" di bawah form custom cake (dengan query mode=order & verify=1)
@@ -1205,5 +1208,914 @@ class ChatSystemTest extends TestCase
             ->assertJsonValidationErrors(['chat_pin' => 'PIN rahasia chat harus tepat 6 digit angka.']);
 
         $this->assertNull(session('customer_chat_pin'));
+    }
+
+    public function test_admin_and_staff_replies_sync_in_both_directions_with_numeric_poll_cursor(): void
+    {
+        $admin = User::factory()->create(['name' => 'Admin Utama', 'role' => 'admin']);
+        $staff = User::factory()->create([
+            'name' => 'Nisa Staff',
+            'role' => 'staff',
+            'can_chat' => true,
+        ]);
+        $thread = ChatThread::create([
+            'customer_name' => 'Rina',
+            'customer_phone' => '628123456789',
+            'thread_type' => 'inquiry',
+        ]);
+
+        session(['customer_active_thread_id' => $thread->id]);
+
+        $adminReply = $this->actingAs($admin)
+            ->postJson(route('admin.chat.reply', $thread), ['message' => 'Balasan dari admin'])
+            ->assertOk();
+
+        $staffReply = $this->actingAs($staff)
+            ->postJson(route('staff.chat.reply', $thread), ['message' => 'Balasan dari staf'])
+            ->assertOk();
+
+        // Kedua pesan sengaja dibuat pada detik yang sama agar cursor waktu tidak bisa dijadikan filter.
+        ChatMessage::whereIn('id', [$adminReply->json('message.id'), $staffReply->json('message.id')])
+            ->update([
+                'created_at' => '2026-11-30 10:00:00',
+                'updated_at' => '2026-11-30 10:00:00',
+            ]);
+
+        $this->getJson(route('customer.chat.poll'))
+            ->assertOk()
+            ->assertJsonCount(2, 'messages')
+            ->assertJsonPath('messages.0.id', $adminReply->json('message.id'))
+            ->assertJsonPath('messages.1.id', $staffReply->json('message.id'));
+
+        $this->actingAs($staff)
+            ->getJson(route('staff.chat.messages', [
+                'thread' => $thread,
+                'last_id' => $adminReply->json('message.id'),
+            ]))
+            ->assertOk()
+            ->assertJsonCount(1, 'messages')
+            ->assertJsonPath('messages.0.id', $staffReply->json('message.id'));
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.chat.messages', $thread))
+            ->assertOk()
+            ->assertJsonCount(2, 'messages')
+            ->assertJsonPath('messages.0.sender_name', 'Admin Utama')
+            ->assertJsonPath('messages.0.sender_badge', 'Admin')
+            ->assertJsonPath('messages.1.sender_name', 'Nisa Staff')
+            ->assertJsonPath('messages.1.sender_badge', 'Staf');
+    }
+
+    public function test_customer_live_poll_shows_admin_reply_after_staff_reply_in_same_thread(): void
+    {
+        $admin = User::factory()->create(['name' => 'Admin Utama', 'role' => 'admin']);
+        $staff = User::factory()->create([
+            'name' => 'Nisa Staff',
+            'role' => 'staff',
+            'can_chat' => true,
+        ]);
+        $thread = ChatThread::create([
+            'customer_name' => 'Rina',
+            'customer_phone' => '628123456789',
+            'thread_type' => 'inquiry',
+        ]);
+
+        session(['customer_active_thread_id' => $thread->id]);
+
+        $staffReply = $this->actingAs($staff)
+            ->postJson(route('staff.chat.reply', $thread), ['message' => 'Balasan pertama dari staf'])
+            ->assertOk();
+
+        $this->getJson(route('customer.chat.poll'))
+            ->assertOk()
+            ->assertJsonCount(1, 'messages')
+            ->assertJsonPath('messages.0.id', $staffReply->json('message.id'))
+            ->assertJsonPath('messages.0.sender_badge', 'Staf Penjual');
+
+        $adminReply = $this->actingAs($admin)
+            ->postJson(route('admin.chat.reply', $thread), ['message' => 'Balasan lanjutan dari admin'])
+            ->assertOk();
+
+        $this->getJson(route('customer.chat.poll', [
+            'last_id' => $staffReply->json('message.id'),
+        ]))
+            ->assertOk()
+            ->assertJsonCount(1, 'messages')
+            ->assertJsonPath('messages.0.id', $adminReply->json('message.id'))
+            ->assertJsonPath('messages.0.sender_type', 'admin')
+            ->assertJsonPath('messages.0.sender_badge', 'Admin')
+            ->assertJsonPath('messages.0.sender_name', 'Toko Kue Nak Mbarep');
+    }
+
+    public function test_customer_poll_follows_current_order_page_when_session_points_to_another_order(): void
+    {
+        $firstOrder = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-1001',
+            'nomor_wa' => '081234567890',
+            'nama_pemesan' => 'Pembeli Pertama',
+            'chat_pin' => Hash::make('111111'),
+        ]);
+        $secondOrder = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-1002',
+            'nomor_wa' => '089876543210',
+            'nama_pemesan' => 'Pembeli Kedua',
+            'chat_pin' => Hash::make('222222'),
+        ]);
+
+        // Verifikasi dua pesanan: session aktif sekarang mengarah ke thread pesanan kedua.
+        $this->post(route('customer.chat.verify-order'), [
+            'customer_phone' => '081234567890',
+            'order_code' => $firstOrder->kode_pesanan,
+            'chat_pin' => '111111',
+        ])->assertRedirect(route('customer.chat.index'));
+
+        $this->post(route('customer.chat.verify-order'), [
+            'customer_phone' => '089876543210',
+            'order_code' => $secondOrder->kode_pesanan,
+            'chat_pin' => '222222',
+        ])->assertRedirect(route('customer.chat.index'));
+
+        $firstThread = ChatThread::where('order_code', $firstOrder->kode_pesanan)->firstOrFail();
+        $secondThread = ChatThread::where('order_code', $secondOrder->kode_pesanan)->firstOrFail();
+        $this->assertSame($secondThread->id, (int) session('customer_active_thread_id'));
+
+        $admin = User::factory()->create(['name' => 'Admin Utama', 'role' => 'admin']);
+        $staff = User::factory()->create([
+            'name' => 'Nisa Staff',
+            'role' => 'staff',
+            'can_chat' => true,
+        ]);
+
+        $staffReply = $this->actingAs($staff)
+            ->postJson(route('staff.chat.reply', $firstThread), ['message' => 'Balasan staf di pesanan pertama'])
+            ->assertOk();
+
+        $adminReply = $this->actingAs($admin)
+            ->postJson(route('admin.chat.reply', $firstThread), ['message' => 'Balasan admin di pesanan pertama'])
+            ->assertOk();
+
+        // Pembeli membuka kembali ruang chat pesanan pertama (bukan yang terakhir diverifikasi).
+        $this->get(route('customer.chat.order', $firstOrder->kode_pesanan))->assertOk();
+        $this->assertSame($firstThread->id, (int) session('customer_active_thread_id'));
+
+        $this->getJson(route('customer.chat.poll', [
+            'thread_id' => $firstThread->id,
+            'last_id' => $staffReply->json('message.id'),
+        ]))
+            ->assertOk()
+            ->assertJsonCount(1, 'messages')
+            ->assertJsonPath('messages.0.id', $adminReply->json('message.id'))
+            ->assertJsonPath('messages.0.sender_type', 'admin')
+            ->assertJsonPath('messages.0.sender_badge', 'Admin');
+
+        // Polling tanpa thread_id juga harus memakai thread halaman yang sedang dibuka.
+        $this->getJson(route('customer.chat.poll', [
+            'last_id' => $staffReply->json('message.id'),
+        ]))
+            ->assertOk()
+            ->assertJsonCount(1, 'messages')
+            ->assertJsonPath('messages.0.id', $adminReply->json('message.id'));
+    }
+
+    public function test_customer_poll_recovers_stale_active_thread_without_clearing_verification(): void
+    {
+        $order = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-2001',
+            'nomor_wa' => '081234567890',
+            'nama_pemesan' => 'Pembeli Setia',
+            'chat_pin' => Hash::make('123456'),
+        ]);
+
+        $this->post(route('customer.chat.verify-order'), [
+            'customer_phone' => '081234567890',
+            'order_code' => $order->kode_pesanan,
+            'chat_pin' => '123456',
+        ])->assertRedirect(route('customer.chat.index'));
+
+        $thread = ChatThread::where('order_code', $order->kode_pesanan)->firstOrFail();
+        $verifiedOrders = session('customer_verified_orders');
+
+        // Simulasikan thread aktif yang tertimpa tab lain, tetapi izin PIN masih tersimpan.
+        session()->forget('customer_active_thread_id');
+
+        $admin = User::factory()->create(['name' => 'Admin Utama', 'role' => 'admin']);
+        $staff = User::factory()->create([
+            'name' => 'Nisa Staff',
+            'role' => 'staff',
+            'can_chat' => true,
+        ]);
+
+        $staffReply = $this->actingAs($staff)
+            ->postJson(route('staff.chat.reply', $thread), ['message' => 'Balasan staf'])
+            ->assertOk();
+        $adminReply = $this->actingAs($admin)
+            ->postJson(route('admin.chat.reply', $thread), ['message' => 'Balasan admin'])
+            ->assertOk();
+
+        $this->getJson(route('customer.chat.poll', [
+            'thread_id' => $thread->id,
+            'last_id' => $staffReply->json('message.id'),
+        ]))
+            ->assertOk()
+            ->assertJsonCount(1, 'messages')
+            ->assertJsonPath('messages.0.id', $adminReply->json('message.id'))
+            ->assertJsonPath('messages.0.sender_badge', 'Admin');
+
+        $this->assertSame($thread->id, (int) session('customer_active_thread_id'));
+        $this->assertSame($verifiedOrders, session('customer_verified_orders'));
+    }
+
+    public function test_verifying_another_order_keeps_existing_order_chat_pollable(): void
+    {
+        $firstOrder = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-3001',
+            'nomor_wa' => '081234567890',
+            'nama_pemesan' => 'Pembeli Pertama',
+            'chat_pin' => Hash::make('111111'),
+        ]);
+        $secondOrder = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-3002',
+            'nomor_wa' => '089876543210',
+            'nama_pemesan' => 'Pembeli Kedua',
+            'chat_pin' => Hash::make('222222'),
+        ]);
+
+        $firstThread = ChatThread::create([
+            'customer_name' => $firstOrder->nama_pemesan,
+            'customer_phone' => ChatThread::normalizePhone($firstOrder->nomor_wa),
+            'thread_type' => 'order',
+            'order_code' => $firstOrder->kode_pesanan,
+            'status' => 'active',
+        ]);
+        $secondThread = ChatThread::create([
+            'customer_name' => $secondOrder->nama_pemesan,
+            'customer_phone' => ChatThread::normalizePhone($secondOrder->nomor_wa),
+            'thread_type' => 'order',
+            'order_code' => $secondOrder->kode_pesanan,
+            'status' => 'active',
+        ]);
+
+        session([
+            'customer_active_thread_id' => $firstThread->id,
+            'customer_chat_order' => $firstOrder->kode_pesanan,
+            'customer_verified_orders' => [
+                $firstOrder->kode_pesanan => [
+                    'thread_id' => $firstThread->id,
+                    'phone' => ChatThread::normalizePhone($firstOrder->nomor_wa),
+                    'pin_fingerprint' => hash('sha256', (string) $firstOrder->chat_pin),
+                    'verified_at' => now()->timestamp,
+                ],
+                $secondOrder->kode_pesanan => [
+                    'thread_id' => $secondThread->id,
+                    'phone' => ChatThread::normalizePhone($secondOrder->nomor_wa),
+                    'pin_fingerprint' => hash('sha256', (string) $secondOrder->chat_pin),
+                    'verified_at' => now()->timestamp,
+                ],
+            ],
+        ]);
+
+        $this->get(route('customer.chat.index', [
+            'mode' => 'order',
+            'verify' => 1,
+            'order' => $secondOrder->kode_pesanan,
+        ]))->assertOk();
+
+        $verifiedOrders = session('customer_verified_orders');
+        $this->assertArrayHasKey($firstOrder->kode_pesanan, $verifiedOrders);
+        $this->assertArrayNotHasKey($secondOrder->kode_pesanan, $verifiedOrders);
+
+        $admin = User::factory()->create(['name' => 'Admin Utama', 'role' => 'admin']);
+        $adminReply = $this->actingAs($admin)
+            ->postJson(route('admin.chat.reply', $firstThread), ['message' => 'Balasan untuk pesanan pertama'])
+            ->assertOk();
+
+        $this->getJson(route('customer.chat.poll', ['thread_id' => $firstThread->id]))
+            ->assertOk()
+            ->assertJsonCount(1, 'messages')
+            ->assertJsonPath('messages.0.id', $adminReply->json('message.id'))
+            ->assertJsonPath('messages.0.message', 'Balasan untuk pesanan pertama');
+    }
+
+    public function test_customer_poll_without_verification_returns_recoverable_or_expired_state(): void
+    {
+        $thread = ChatThread::create([
+            'customer_name' => 'Rina',
+            'customer_phone' => '628123456789',
+            'thread_type' => 'inquiry',
+        ]);
+
+        $this->getJson(route('customer.chat.poll', ['thread_id' => $thread->id]))
+            ->assertForbidden()
+            ->assertJsonPath('error', 'Sesi chat belum terverifikasi atau telah berakhir.')
+            ->assertJsonPath('reason', 'session_expired')
+            ->assertJsonPath('retryable', false)
+            ->assertJsonStructure(['redirect_url']);
+    }
+
+    public function test_customer_send_uses_thread_id_from_page_when_session_points_to_another_order(): void
+    {
+        $firstOrder = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-3001',
+            'nomor_wa' => '081234567890',
+            'chat_pin' => Hash::make('111111'),
+        ]);
+        $secondOrder = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-3002',
+            'nomor_wa' => '089876543210',
+            'chat_pin' => Hash::make('222222'),
+        ]);
+
+        foreach ([[$firstOrder, '111111'], [$secondOrder, '222222']] as [$order, $pin]) {
+            $this->post(route('customer.chat.verify-order'), [
+                'customer_phone' => $order->nomor_wa,
+                'order_code' => $order->kode_pesanan,
+                'chat_pin' => $pin,
+            ])->assertRedirect(route('customer.chat.index'));
+        }
+
+        $firstThread = ChatThread::where('order_code', $firstOrder->kode_pesanan)->firstOrFail();
+        $secondThread = ChatThread::where('order_code', $secondOrder->kode_pesanan)->firstOrFail();
+
+        $this->assertSame($secondThread->id, (int) session('customer_active_thread_id'));
+
+        $response = $this->postJson(route('customer.chat.send'), [
+            'thread_id' => $firstThread->id,
+            'message' => 'Pesan untuk pesanan pertama',
+        ])->assertOk();
+
+        $this->assertDatabaseHas('chat_messages', [
+            'id' => $response->json('message.id'),
+            'thread_id' => $firstThread->id,
+        ]);
+        $this->assertDatabaseMissing('chat_messages', [
+            'message' => 'Pesan untuk pesanan pertama',
+            'thread_id' => $secondThread->id,
+        ]);
+        $this->assertSame($firstThread->id, (int) session('customer_active_thread_id'));
+    }
+
+    public function test_customer_poll_cursor_skips_rendered_messages_but_still_reports_read_status(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+        $thread = ChatThread::create([
+            'customer_name' => 'Rina',
+            'customer_phone' => '628123456789',
+            'thread_type' => 'inquiry',
+        ]);
+
+        session(['customer_active_thread_id' => $thread->id]);
+
+        $customerMessage = $this->postJson(route('customer.chat.send'), [
+            'message' => 'Pesan yang sudah tampil di layar',
+        ])->assertOk();
+
+        $messageId = $customerMessage->json('message.id');
+
+        $this->actingAs($admin)
+            ->getJson(route('admin.chat.messages', $thread))
+            ->assertOk();
+
+        $this->getJson(route('customer.chat.poll', ['last_id' => $messageId]))
+            ->assertOk()
+            ->assertJsonCount(0, 'messages')
+            ->assertJsonPath('read_message_ids.0', $messageId);
+    }
+
+    public function test_customer_sees_store_identity_while_internal_panel_sees_real_sender_names(): void
+    {
+        StoreSetting::query()->create(['store_name' => 'Toko Kue Nak Mbarep']);
+
+        $admin = User::factory()->create(['name' => 'Admin Utama', 'role' => 'admin']);
+        $staff = User::factory()->create([
+            'name' => 'Nisa Staff',
+            'role' => 'staff',
+            'can_chat' => true,
+        ]);
+        $thread = ChatThread::create([
+            'customer_name' => 'Rina',
+            'customer_phone' => '628123456789',
+            'thread_type' => 'inquiry',
+        ]);
+
+        ChatMessage::create([
+            'thread_id' => $thread->id,
+            'sender_type' => 'admin',
+            'sender_id' => $admin->id,
+            'sender_name' => $admin->name,
+            'message' => 'Salam dari admin',
+        ]);
+        ChatMessage::create([
+            'thread_id' => $thread->id,
+            'sender_type' => 'staff',
+            'sender_id' => $staff->id,
+            'sender_name' => $staff->name,
+            'message' => 'Salam dari staf',
+        ]);
+
+        session(['customer_active_thread_id' => $thread->id]);
+
+        $this->get(route('customer.chat.index'))
+            ->assertOk()
+            ->assertSee('Toko Kue Nak Mbarep')
+            ->assertSee('Staf Penjual')
+            ->assertSee('Admin')
+            ->assertDontSee('Admin Utama')
+            ->assertDontSee('Nisa Staff');
+
+        $this->getJson(route('customer.chat.poll'))
+            ->assertOk()
+            ->assertJsonPath('messages.0.sender_name', 'Toko Kue Nak Mbarep')
+            ->assertJsonPath('messages.0.sender_badge', 'Admin')
+            ->assertJsonPath('messages.1.sender_name', 'Toko Kue Nak Mbarep')
+            ->assertJsonPath('messages.1.sender_badge', 'Staf Penjual');
+
+        $this->actingAs($staff)
+            ->get(route('staff.chat.index', ['thread_id' => $thread->id]))
+            ->assertOk()
+            ->assertSee('Admin Utama')
+            ->assertSee('Nisa Staff')
+            ->assertSee('Staf', false)
+            ->assertDontSee('Staf Penjual');
+    }
+
+    public function test_customer_poll_returns_rendered_message_box_when_staff_replies(): void
+    {
+        StoreSetting::query()->create(['store_name' => 'Toko Kue Nak Mbarep']);
+
+        $staff = User::factory()->create([
+            'name' => 'Nisa Staff',
+            'role' => 'staff',
+            'can_chat' => true,
+        ]);
+        $thread = ChatThread::create([
+            'customer_name' => 'Rina',
+            'customer_phone' => '628123456789',
+            'thread_type' => 'inquiry',
+        ]);
+
+        session(['customer_active_thread_id' => $thread->id]);
+
+        $customerMessage = $this->postJson(route('customer.chat.send'), [
+            'message' => 'Pesan pembeli',
+        ])->assertOk();
+
+        $staffReply = $this->actingAs($staff)
+            ->postJson(route('staff.chat.reply', $thread), ['message' => 'Balasan staf'])
+            ->assertOk();
+
+        $response = $this->getJson(route('customer.chat.poll', [
+            'thread_id' => $thread->id,
+            'last_id' => $customerMessage->json('message.id'),
+        ]))->assertOk();
+
+        $response->assertJsonPath('messages.0.id', $staffReply->json('message.id'))
+            ->assertJsonPath('latest_message_id', $staffReply->json('message.id'))
+            ->assertJsonPath('message_count', 2);
+
+        $html = $response->json('messages_html');
+        $this->assertIsString($html);
+        $this->assertStringContainsString('Pesan pembeli', $html);
+        $this->assertStringContainsString('Balasan staf', $html);
+        $this->assertStringContainsString('Toko Kue Nak Mbarep', $html);
+        $this->assertStringContainsString('Staf Penjual', $html);
+        $this->assertStringNotContainsString('Nisa Staff', $html);
+    }
+
+    public function test_customer_poll_omits_rendered_message_box_without_new_messages(): void
+    {
+        $thread = ChatThread::create([
+            'customer_name' => 'Rina',
+            'customer_phone' => '628123456789',
+            'thread_type' => 'inquiry',
+        ]);
+
+        session(['customer_active_thread_id' => $thread->id]);
+
+        $message = $this->postJson(route('customer.chat.send'), [
+            'message' => 'Pesan yang sudah tampil',
+        ])->assertOk();
+
+        $response = $this->getJson(route('customer.chat.poll', [
+            'thread_id' => $thread->id,
+            'last_id' => $message->json('message.id'),
+        ]))->assertOk();
+
+        $response->assertJsonPath('latest_message_id', $message->json('message.id'))
+            ->assertJsonPath('message_count', 1)
+            ->assertJsonCount(0, 'messages');
+
+        $this->assertArrayNotHasKey('messages_html', $response->json());
+    }
+
+    public function test_admin_poll_returns_rendered_message_box_with_real_sender_identity(): void
+    {
+        $admin = User::factory()->create(['name' => 'Admin Utama', 'role' => 'admin']);
+        $staff = User::factory()->create([
+            'name' => 'Nisa Staff',
+            'role' => 'staff',
+            'can_chat' => true,
+        ]);
+        $thread = ChatThread::create([
+            'customer_name' => 'Rina',
+            'customer_phone' => '628123456789',
+            'thread_type' => 'inquiry',
+        ]);
+
+        $customerMessage = ChatMessage::create([
+            'thread_id' => $thread->id,
+            'sender_type' => 'customer',
+            'sender_name' => 'Rina',
+            'message' => 'Pesan pembeli',
+        ]);
+        $adminReply = ChatMessage::create([
+            'thread_id' => $thread->id,
+            'sender_type' => 'admin',
+            'sender_id' => $admin->id,
+            'sender_name' => $admin->name,
+            'message' => 'Balasan admin',
+        ]);
+        $staffReply = ChatMessage::create([
+            'thread_id' => $thread->id,
+            'sender_type' => 'staff',
+            'sender_id' => $staff->id,
+            'sender_name' => $staff->name,
+            'message' => 'Balasan staf',
+        ]);
+
+        $response = $this->actingAs($admin)
+            ->getJson(route('admin.chat.messages', $thread).'?last_id='.$customerMessage->id)
+            ->assertOk();
+
+        $response->assertJsonPath('latest_message_id', $staffReply->id)
+            ->assertJsonPath('message_count', 3)
+            ->assertJsonCount(2, 'messages')
+            ->assertJsonPath('messages.0.id', $adminReply->id);
+
+        $html = $response->json('messages_html');
+        $this->assertIsString($html);
+        $this->assertStringContainsString('Pembeli', $html);
+        $this->assertStringContainsString('Admin Utama', $html);
+        $this->assertStringContainsString('Nisa Staff', $html);
+        $this->assertStringContainsString('Staf', $html);
+        $this->assertStringNotContainsString('Staf Penjual', $html);
+    }
+
+    public function test_staff_poll_uses_staff_attachment_links_in_rendered_message_box(): void
+    {
+        $staff = User::factory()->create([
+            'name' => 'Nisa Staff',
+            'role' => 'staff',
+            'can_chat' => true,
+        ]);
+        $thread = ChatThread::create([
+            'customer_name' => 'Rina',
+            'customer_phone' => '628123456789',
+            'thread_type' => 'inquiry',
+        ]);
+
+        $message = ChatMessage::create([
+            'thread_id' => $thread->id,
+            'sender_type' => 'customer',
+            'sender_name' => 'Rina',
+            'message' => 'Pesan dengan lampiran',
+            'attachment_path' => 'chat/test.png',
+        ]);
+
+        $response = $this->actingAs($staff)
+            ->getJson(route('staff.chat.messages', $thread))
+            ->assertOk();
+
+        $html = $response->json('messages_html');
+        $this->assertIsString($html);
+        $this->assertStringContainsString(route('staff.chat.attachment', $message, false), $html);
+        $this->assertStringNotContainsString(route('admin.chat.attachment', $message, false), $html);
+    }
+
+    public function test_customer_and_inbox_chat_pages_render_jump_to_latest_controls(): void
+    {
+        $thread = ChatThread::create([
+            'customer_name' => 'Rina',
+            'customer_phone' => '628123456789',
+            'thread_type' => 'inquiry',
+        ]);
+
+        session(['customer_active_thread_id' => $thread->id]);
+
+        $this->get(route('customer.chat.index'))
+            ->assertOk()
+            ->assertSee('id="customerJumpToLatest"', false);
+
+        $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->get(route('admin.chat.index', ['thread_id' => $thread->id]))
+            ->assertOk()
+            ->assertSee('id="adminJumpToLatest"', false);
+    }
+
+    public function test_buyer_chat_stays_verified_after_staff_logout_and_login(): void
+    {
+        $order = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-4001',
+            'nomor_wa' => '081234567890',
+            'nama_pemesan' => 'Pembeli Setia',
+            'chat_pin' => Hash::make('123456'),
+        ]);
+        $staff = User::factory()->create([
+            'name' => 'Nisa Staff',
+            'role' => 'staff',
+            'can_chat' => true,
+        ]);
+
+        $verification = $this->post(route('customer.chat.verify-order'), [
+            'customer_phone' => '081234567890',
+            'order_code' => $order->kode_pesanan,
+            'chat_pin' => '123456',
+        ])->assertRedirect(route('customer.chat.index'));
+
+        $grantCookie = $verification->getCookie(CustomOrderChatService::GRANT_COOKIE);
+        $this->assertNotNull($grantCookie);
+        $grantToken = $grantCookie->getValue();
+        $this->withCookie(CustomOrderChatService::GRANT_COOKIE, $grantToken);
+        $this->withCredentials();
+
+        $rawGrantCookie = $verification->getCookie(CustomOrderChatService::GRANT_COOKIE, false);
+        $this->assertNotNull($rawGrantCookie);
+        $this->assertTrue($rawGrantCookie->isHttpOnly());
+        $this->assertSame('lax', $rawGrantCookie->getSameSite());
+
+        $thread = ChatThread::where('order_code', $order->kode_pesanan)->firstOrFail();
+
+        $this->actingAs($staff)
+            ->post(route('logout'))
+            ->assertRedirect(route('login'));
+
+        $this->post(route('login.store'), [
+            'username' => $staff->username,
+            'password' => 'password',
+        ])->assertRedirect(route('staff.dashboard'));
+
+        $this->assertNull(session('customer_verified_orders'));
+
+        $reply = $this->actingAs($staff)
+            ->postJson(route('staff.chat.reply', $thread), ['message' => 'Balasan setelah login staf'])
+            ->assertOk();
+
+        $response = $this->getJson(route('customer.chat.poll', [
+            'thread_id' => $thread->id,
+        ]))->assertOk();
+
+        $response->assertJsonPath('messages.0.id', $reply->json('message.id'))
+            ->assertJsonPath('messages.0.message', 'Balasan setelah login staf');
+
+        $this->assertDatabaseHas('chat_messages', [
+            'id' => $reply->json('message.id'),
+            'is_read' => true,
+        ]);
+    }
+
+    public function test_customer_poll_recovers_cookie_grant_after_session_invalidation(): void
+    {
+        $order = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-4002',
+            'nomor_wa' => '081234567890',
+            'nama_pemesan' => 'Pembeli Setia',
+            'chat_pin' => Hash::make('123456'),
+        ]);
+
+        $verification = $this->post(route('customer.chat.verify-order'), [
+            'customer_phone' => '081234567890',
+            'order_code' => $order->kode_pesanan,
+            'chat_pin' => '123456',
+        ])->assertRedirect(route('customer.chat.index'));
+
+        $grantCookie = $verification->getCookie(CustomOrderChatService::GRANT_COOKIE);
+        $this->assertNotNull($grantCookie);
+        $this->withCookie(CustomOrderChatService::GRANT_COOKIE, $grantCookie->getValue());
+        $this->withCredentials();
+
+        $thread = ChatThread::where('order_code', $order->kode_pesanan)->firstOrFail();
+        $reply = $this->actingAs(User::factory()->create(['role' => 'admin']))
+            ->postJson(route('admin.chat.reply', $thread), ['message' => 'Balasan admin setelah sesi diganti'])
+            ->assertOk();
+
+        session()->invalidate();
+        session()->regenerateToken();
+
+        $this->assertNull(session('customer_verified_orders'));
+
+        $response = $this->getJson(route('customer.chat.poll', [
+            'thread_id' => $thread->id,
+        ]))->assertOk();
+
+        $response->assertJsonPath('messages.0.id', $reply->json('message.id'))
+            ->assertJsonPath('messages.0.message', 'Balasan admin setelah sesi diganti');
+
+        $this->assertDatabaseHas('chat_messages', [
+            'id' => $reply->json('message.id'),
+            'is_read' => true,
+        ]);
+    }
+
+    public function test_verifying_another_order_keeps_existing_cookie_grant_and_reuses_token(): void
+    {
+        $firstOrder = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-4003',
+            'nomor_wa' => '081234567890',
+            'nama_pemesan' => 'Pembeli Pertama',
+            'chat_pin' => Hash::make('111111'),
+        ]);
+        $secondOrder = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-4004',
+            'nomor_wa' => '089876543210',
+            'nama_pemesan' => 'Pembeli Kedua',
+            'chat_pin' => Hash::make('222222'),
+        ]);
+
+        $firstVerification = $this->post(route('customer.chat.verify-order'), [
+            'customer_phone' => '081234567890',
+            'order_code' => $firstOrder->kode_pesanan,
+            'chat_pin' => '111111',
+        ])->assertRedirect(route('customer.chat.index'));
+
+        $grantCookie = $firstVerification->getCookie(CustomOrderChatService::GRANT_COOKIE);
+        $this->assertNotNull($grantCookie);
+        $grantToken = $grantCookie->getValue();
+        $this->withCookie(CustomOrderChatService::GRANT_COOKIE, $grantToken);
+        $this->withCredentials();
+
+        $secondVerification = $this->post(route('customer.chat.verify-order'), [
+            'customer_phone' => '089876543210',
+            'order_code' => $secondOrder->kode_pesanan,
+            'chat_pin' => '222222',
+        ])->assertRedirect(route('customer.chat.index'));
+
+        $secondCookie = $secondVerification->getCookie(CustomOrderChatService::GRANT_COOKIE);
+        $this->assertNotNull($secondCookie);
+        $this->assertSame($grantToken, $secondCookie->getValue());
+
+        $grantedOrderCodes = CustomerChatGrant::query()
+            ->where('token_hash', hash('sha256', $grantToken))
+            ->pluck('order_code')
+            ->all();
+
+        $this->assertContains($firstOrder->kode_pesanan, $grantedOrderCodes);
+        $this->assertContains($secondOrder->kode_pesanan, $grantedOrderCodes);
+
+        $firstThread = ChatThread::where('order_code', $firstOrder->kode_pesanan)->firstOrFail();
+        $secondThread = ChatThread::where('order_code', $secondOrder->kode_pesanan)->firstOrFail();
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $firstReply = $this->actingAs($admin)
+            ->postJson(route('admin.chat.reply', $firstThread), ['message' => 'Balasan untuk pesanan pertama'])
+            ->assertOk();
+        $secondReply = $this->actingAs($admin)
+            ->postJson(route('admin.chat.reply', $secondThread), ['message' => 'Balasan untuk pesanan kedua'])
+            ->assertOk();
+
+        session()->invalidate();
+        session()->regenerateToken();
+
+        $this->getJson(route('customer.chat.poll', ['thread_id' => $firstThread->id]))
+            ->assertOk()
+            ->assertJsonPath('messages.0.id', $firstReply->json('message.id'))
+            ->assertJsonPath('messages.0.message', 'Balasan untuk pesanan pertama');
+
+        $this->getJson(route('customer.chat.poll', ['thread_id' => $secondThread->id]))
+            ->assertOk()
+            ->assertJsonPath('messages.0.id', $secondReply->json('message.id'))
+            ->assertJsonPath('messages.0.message', 'Balasan untuk pesanan kedua');
+    }
+
+    public function test_end_session_revokes_grant_cookie_and_database_row(): void
+    {
+        $order = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-4005',
+            'nomor_wa' => '081234567890',
+            'nama_pemesan' => 'Pembeli Setia',
+            'chat_pin' => Hash::make('123456'),
+        ]);
+
+        $verification = $this->post(route('customer.chat.verify-order'), [
+            'customer_phone' => '081234567890',
+            'order_code' => $order->kode_pesanan,
+            'chat_pin' => '123456',
+        ])->assertRedirect(route('customer.chat.index'));
+
+        $grantCookie = $verification->getCookie(CustomOrderChatService::GRANT_COOKIE);
+        $this->assertNotNull($grantCookie);
+        $grantToken = $grantCookie->getValue();
+        $this->withCookie(CustomOrderChatService::GRANT_COOKIE, $grantToken);
+        $this->withCredentials();
+
+        $thread = ChatThread::where('order_code', $order->kode_pesanan)->firstOrFail();
+        $grantAttributes = [
+            'token_hash' => hash('sha256', $grantToken),
+            'order_code' => $order->kode_pesanan,
+        ];
+        $this->assertDatabaseHas('customer_chat_grants', $grantAttributes);
+
+        $response = $this->post(route('customer.chat.end-session'))
+            ->assertRedirect(route('customer.chat.index'));
+
+        $response->assertCookieExpired(CustomOrderChatService::GRANT_COOKIE);
+        $this->assertDatabaseMissing('customer_chat_grants', $grantAttributes);
+
+        $this->getJson(route('customer.chat.poll', ['thread_id' => $thread->id]))
+            ->assertForbidden()
+            ->assertJsonPath('reason', 'session_expired')
+            ->assertJsonPath('retryable', false);
+    }
+
+    public function test_changed_pin_invalidates_existing_cookie_grant_until_reverified(): void
+    {
+        $order = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-4006',
+            'nomor_wa' => '081234567890',
+            'nama_pemesan' => 'Pembeli Setia',
+            'chat_pin' => Hash::make('123456'),
+        ]);
+
+        $verification = $this->post(route('customer.chat.verify-order'), [
+            'customer_phone' => '081234567890',
+            'order_code' => $order->kode_pesanan,
+            'chat_pin' => '123456',
+        ])->assertRedirect(route('customer.chat.index'));
+
+        $grantCookie = $verification->getCookie(CustomOrderChatService::GRANT_COOKIE);
+        $this->assertNotNull($grantCookie);
+        $grantToken = $grantCookie->getValue();
+        $this->withCookie(CustomOrderChatService::GRANT_COOKIE, $grantToken);
+        $this->withCredentials();
+
+        $thread = ChatThread::where('order_code', $order->kode_pesanan)->firstOrFail();
+        $order->update(['chat_pin' => Hash::make('654321')]);
+
+        $this->getJson(route('customer.chat.poll', ['thread_id' => $thread->id]))
+            ->assertForbidden()
+            ->assertJsonPath('reason', 'session_mismatch')
+            ->assertJsonPath('retryable', true);
+
+        $reverification = $this->post(route('customer.chat.verify-order'), [
+            'customer_phone' => '081234567890',
+            'order_code' => $order->kode_pesanan,
+            'chat_pin' => '654321',
+        ])->assertRedirect(route('customer.chat.index'));
+
+        $renewedCookie = $reverification->getCookie(CustomOrderChatService::GRANT_COOKIE);
+        $this->assertNotNull($renewedCookie);
+        $this->assertSame($grantToken, $renewedCookie->getValue());
+
+        $this->getJson(route('customer.chat.poll', ['thread_id' => $thread->id]))->assertOk();
+    }
+
+    public function test_csrf_refresh_after_session_invalidation_does_not_require_pin(): void
+    {
+        $order = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-4007',
+            'nomor_wa' => '081234567890',
+            'nama_pemesan' => 'Pembeli Setia',
+            'chat_pin' => Hash::make('123456'),
+        ]);
+
+        $verification = $this->post(route('customer.chat.verify-order'), [
+            'customer_phone' => '081234567890',
+            'order_code' => $order->kode_pesanan,
+            'chat_pin' => '123456',
+        ])->assertRedirect(route('customer.chat.index'));
+
+        $grantCookie = $verification->getCookie(CustomOrderChatService::GRANT_COOKIE);
+        $this->assertNotNull($grantCookie);
+        $this->withCookie(CustomOrderChatService::GRANT_COOKIE, $grantCookie->getValue());
+        $this->withCredentials();
+
+        $thread = ChatThread::where('order_code', $order->kode_pesanan)->firstOrFail();
+        $this->get(route('customer.chat.index'))->assertOk();
+
+        $staleToken = session()->token();
+        session()->invalidate();
+        session()->regenerateToken();
+
+        $this->app->instance('env', 'production');
+
+        $this->postJson(route('customer.chat.send'), [
+            'thread_id' => $thread->id,
+            'message' => 'Pesan dengan CSRF lama',
+        ], ['X-CSRF-TOKEN' => $staleToken])->assertStatus(419);
+
+        $this->assertDatabaseMissing('chat_messages', ['message' => 'Pesan dengan CSRF lama']);
+
+        $this->get(route('customer.chat.index'))->assertOk();
+        $freshToken = session()->token();
+
+        $response = $this->postJson(route('customer.chat.send'), [
+            'thread_id' => $thread->id,
+            'message' => 'Pesan setelah CSRF diperbarui',
+        ], ['X-CSRF-TOKEN' => $freshToken])->assertOk();
+
+        $this->assertDatabaseHas('chat_messages', [
+            'id' => $response->json('message.id'),
+            'message' => 'Pesan setelah CSRF diperbarui',
+        ]);
+
+        $this->app->instance('env', 'testing');
     }
 }

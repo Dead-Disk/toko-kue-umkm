@@ -220,79 +220,19 @@
 
                     <!-- Area Pesan -->
                     <div id="adminChatMessagesContainer" class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#FAF2EE]/30 chat-scroll">
+                        <button type="button"
+                                id="adminJumpToLatest"
+                                class="hidden sticky bottom-2 z-20 mx-auto mb-2 flex items-center gap-1.5 rounded-full bg-[#6B0F1A] px-3.5 py-1.5 text-[11px] font-bold text-white shadow-lg transition hover:bg-[#520912] cursor-pointer">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 14l-7 7m0 0l-7-7m7 7V3"/>
+                            </svg>
+                            Pesan terbaru
+                        </button>
                         <div id="adminMessagesList" class="space-y-3">
-                            @foreach ($activeThread->messages as $msg)
-                                @php
-                                    $isCustomer = $msg->sender_type === 'customer';
-                                    $isStaff = $msg->sender_type === 'staff';
-                                    $isAdmin = $msg->sender_type === 'admin';
-                                    $isSystem = $msg->sender_type === 'system';
-                                @endphp
-                                @if ($isSystem)
-                                    <div id="admin-msg-{{ $msg->id }}" data-message-id="{{ $msg->id }}" class="flex justify-center">
-                                        <div class="max-w-xl rounded-2xl px-4 py-2 text-[11px] sm:text-xs bg-amber-50 text-amber-900 border border-amber-200/80 text-center shadow-2xs">
-                                            <p class="whitespace-pre-wrap leading-relaxed">{{ $msg->message }}</p>
-                                            <span class="block text-[10px] text-amber-700/70 mt-0.5">{{ $msg->created_at->format('H:i') }} WIB</span>
-                                        </div>
-                                    </div>
-                                @else
-                                <div id="admin-msg-{{ $msg->id }}" data-message-id="{{ $msg->id }}" class="flex flex-col {{ $isCustomer ? 'items-start' : 'items-end' }}">
-                                    <div class="max-w-[85%] sm:max-w-[75%] rounded-2xl px-4 py-2.5 text-xs sm:text-sm shadow-2xs break-words {{ $isCustomer ? 'bg-white text-stone-800 border border-stone-200 rounded-bl-xs' : 'bg-[#6B0F1A] text-white rounded-br-xs' }}">
-                                        {{-- Header Pengirim --}}
-                                        <div class="flex items-center gap-1.5 mb-1 pb-1 border-b {{ $isCustomer ? 'border-stone-100' : 'border-white/10' }}">
-                                            @if ($isCustomer)
-                                                <span class="font-bold text-[11px] text-stone-900">{{ $msg->sender_name }}</span>
-                                                <span class="text-[9px] px-1.5 py-0.2 bg-stone-100 text-stone-600 font-medium rounded">Pembeli</span>
-                                            @else
-                                                <span class="font-bold text-[11px] text-amber-200">{{ $msg->sender_name }}</span>
-                                                @if ($isAdmin)
-                                                    <span class="text-[9px] px-1.5 py-0.2 bg-purple-900/60 text-purple-200 font-semibold rounded border border-purple-400/30">
-                                                        Admin
-                                                    </span>
-                                                @else
-                                                    <span class="text-[9px] px-1.5 py-0.2 bg-sky-900/60 text-sky-200 font-semibold rounded border border-sky-400/30">
-                                                        Staf - {{ $msg->sender_name }}
-                                                    </span>
-                                                @endif
-                                            @endif
-                                        </div>
-
-                                        @if ($msg->attachment_path)
-                                            <a href="{{ route($panel.'.chat.attachment', $msg, false) }}" target="_blank" rel="noopener">
-                                                <img src="{{ route($panel.'.chat.attachment', $msg, false) }}"
-                                                     alt="Lampiran chat"
-                                                     loading="lazy"
-                                                     class="mb-2 max-h-64 max-w-full rounded-lg object-contain">
-                                            </a>
-                                        @endif
-                                        @if (filled($msg->message))
-                                            <p class="whitespace-pre-wrap leading-relaxed">{{ $msg->message }}</p>
-                                        @endif
-
-                                        <div class="text-[10px] mt-1 flex items-center justify-end gap-1.5 {{ $isCustomer ? 'text-stone-400' : 'text-rose-200' }}">
-                                            <span>{{ $msg->created_at->format('H:i') }} WIB</span>
-                                            @if (! $isCustomer)
-                                                @if ($msg->is_read)
-                                                    <span class="read-status inline-flex items-center gap-0.5 text-sky-300 font-medium" data-is-read="1">
-                                                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
-                                                            <path stroke-linecap="round" stroke-linejoin="round" d="M2 12l5 5L17 7M9 12l5 5L22 7"/>
-                                                        </svg>
-                                                        <span>Dibaca</span>
-                                                    </span>
-                                                @else
-                                                    <span class="read-status inline-flex items-center gap-0.5 text-rose-200/80" data-is-read="0">
-                                                        <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24" aria-hidden="true">
-                                                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7"/>
-                                                        </svg>
-                                                        <span>Terkirim</span>
-                                                    </span>
-                                                @endif
-                                            @endif
-                                        </div>
-                                    </div>
-                                </div>
-                                @endif
-                            @endforeach
+                            @include('admin.chat.messages', [
+                                'activeThread' => $activeThread,
+                                'panel' => $panel,
+                            ])
                         </div>
                     </div>
 
@@ -361,6 +301,7 @@
         document.addEventListener('DOMContentLoaded', function () {
             const container = document.getElementById('adminChatMessagesContainer');
             const messagesList = document.getElementById('adminMessagesList');
+            const jumpToLatestButton = document.getElementById('adminJumpToLatest');
             const replyForm = document.getElementById('adminReplyForm');
             const messageInput = document.getElementById('adminMessageInput');
             const sendBtn = document.getElementById('adminSendBtn');
@@ -373,6 +314,81 @@
             const replyUrl = replyForm.getAttribute('action');
             const messagesUrl = "{{ route($panel === 'staff' ? 'staff.chat.messages' : 'admin.chat.messages', $activeThread, false) }}";
             const threadsUrl = "{{ route($panel === 'staff' ? 'staff.chat.threads' : 'admin.chat.threads', [], false) }}";
+
+            function escapeHtml(value) {
+                return String(value ?? '')
+                    .replace(/&/g, "&amp;")
+                    .replace(/</g, "&lt;")
+                    .replace(/>/g, "&gt;")
+                    .replace(/"/g, "&quot;")
+                    .replace(/'/g, "&#039;");
+            }
+
+            function displayedMessageId() {
+                const ids = Array.from(messagesList.children)
+                    .map(element => Number(element.dataset.messageId))
+                    .filter(Number.isFinite);
+
+                return ids.length ? Math.max(...ids) : 0;
+            }
+
+            let knownLatestMessageId = displayedMessageId();
+            let knownMessageCount = messagesList.querySelectorAll('[data-message-id]').length;
+
+            function noteRenderedMessages() {
+                knownLatestMessageId = Math.max(knownLatestMessageId, displayedMessageId());
+                knownMessageCount = messagesList.querySelectorAll('[data-message-id]').length;
+            }
+
+            function isNearLatestMessage() {
+                if (!container) return true;
+
+                return container.scrollHeight - container.scrollTop - container.clientHeight < 140;
+            }
+
+            function showJumpToLatest() {
+                jumpToLatestButton?.classList.remove('hidden');
+            }
+
+            function hideJumpToLatest() {
+                jumpToLatestButton?.classList.add('hidden');
+            }
+
+            function scrollToLatestMessage(force = false) {
+                if (!container) return;
+
+                if (!force && !isNearLatestMessage()) {
+                    showJumpToLatest();
+                    return;
+                }
+
+                container.scrollTop = container.scrollHeight;
+                hideJumpToLatest();
+            }
+
+            function replaceMessagesList(html) {
+                const shouldFollowLatest = isNearLatestMessage();
+                const previousScrollTop = container?.scrollTop ?? 0;
+
+                messagesList.innerHTML = html;
+                noteRenderedMessages();
+
+                if (shouldFollowLatest) {
+                    requestAnimationFrame(() => scrollToLatestMessage(true));
+                } else {
+                    if (container) {
+                        container.scrollTop = previousScrollTop;
+                    }
+                    showJumpToLatest();
+                }
+            }
+
+            jumpToLatestButton?.addEventListener('click', () => scrollToLatestMessage(true));
+            container?.addEventListener('scroll', () => {
+                if (isNearLatestMessage()) {
+                    hideJumpToLatest();
+                }
+            }, { passive: true });
 
             if (replyForm.dataset.handlersAttached === 'true') return;
             replyForm.dataset.handlersAttached = 'true';
@@ -418,12 +434,7 @@
                 replyFeedback.classList.toggle('text-emerald-700', !isError);
             }
 
-            function scrollToBottom() {
-                if (container) {
-                    container.scrollTop = container.scrollHeight;
-                }
-            }
-            scrollToBottom();
+            scrollToLatestMessage(true);
 
             // Auto-expand textarea
             messageInput.addEventListener('input', function() {
@@ -503,7 +514,7 @@
                     }
 
                     appendAdminMessage(data.message);
-                    scrollToBottom();
+                    scrollToLatestMessage(true);
                     messageInput.value = '';
                     messageInput.style.height = 'auto';
                     clearImagePreview();
@@ -550,12 +561,13 @@
 
                 if (msg.is_system) {
                     wrapper.className = 'flex justify-center';
-                    const sanitizedSystemMsg = (msg.message || '').replace(/</g, "&lt;").replace(/>/g, "&gt;");
+                    const sanitizedSystemMsg = escapeHtml(msg.message);
                     wrapper.innerHTML = `<div class="max-w-xl rounded-2xl px-4 py-2 text-[11px] sm:text-xs bg-amber-50 text-amber-900 border border-amber-200/80 text-center shadow-2xs"><p class="whitespace-pre-wrap leading-relaxed">${sanitizedSystemMsg}</p><span class="block text-[10px] text-amber-700/70 mt-0.5">${msg.created_at} WIB</span></div>`;
                     const nextMessage = Array.from(messagesList.children).find(
                         messageElement => Number(messageElement.dataset.messageId) > Number(msg.id)
                     );
                     messagesList.insertBefore(wrapper, nextMessage || null);
+                    noteRenderedMessages();
                     return;
                 }
 
@@ -572,12 +584,12 @@
                         : 'bg-sky-900/60 text-sky-200 border border-sky-400/30';
 
                     html += `<div class="flex items-center gap-1.5 mb-1 pb-1 border-b border-white/10">
-                        <span class="font-bold text-[11px] text-amber-200">${msg.sender_name}</span>
-                        <span class="text-[9px] px-1.5 py-0.2 rounded ${badgeClass}">${msg.sender_badge}</span>
+                        <span class="font-bold text-[11px] text-amber-200">${escapeHtml(msg.sender_name)}</span>
+                        <span class="text-[9px] px-1.5 py-0.2 rounded ${badgeClass}">${escapeHtml(msg.sender_badge)}</span>
                     </div>`;
                 } else {
                     html += `<div class="flex items-center gap-1.5 mb-1 pb-1 border-b border-stone-100">
-                        <span class="font-bold text-[11px] text-stone-900">${msg.sender_name}</span>
+                        <span class="font-bold text-[11px] text-stone-900">${escapeHtml(msg.sender_name)}</span>
                         <span class="text-[9px] px-1.5 py-0.2 bg-stone-100 text-stone-600 font-medium rounded">Pembeli</span>
                     </div>`;
                 }
@@ -588,8 +600,7 @@
                              </a>`;
                 }
                 if (msg.message) {
-                    const sanitizedMsg = msg.message.replace(/</g, "&lt;").replace(/>/g, "&gt;");
-                    html += `<p class="whitespace-pre-wrap leading-relaxed">${sanitizedMsg}</p>`;
+                    html += `<p class="whitespace-pre-wrap leading-relaxed">${escapeHtml(msg.message)}</p>`;
                 }
                 const readStatusHtml = msg.is_internal ? renderAdminReadStatusHtml(Boolean(msg.is_read)) : '';
                 html += `<div class="text-[10px] mt-1 flex items-center justify-end gap-1.5 ${msg.is_internal ? 'text-rose-200' : 'text-stone-400'}"><span>${msg.created_at} WIB</span>${readStatusHtml}</div>`;
@@ -600,6 +611,7 @@
                     messageElement => Number(messageElement.dataset.messageId) > Number(msg.id)
                 );
                 messagesList.insertBefore(wrapper, nextMessage || null);
+                noteRenderedMessages();
             }
 
             // Polling Pesan Aktif & Sidebar Threads tiap 3.5 detik
@@ -608,8 +620,10 @@
 
                 const pollRequest = (async function() {
                     try {
-                        // 1. Ambil pesan thread aktif
-                        const resMsg = await fetch(messagesUrl, {
+                        // 1. Ambil pesan baru thread aktif menggunakan cursor id numerik
+                        const cursor = displayedMessageId();
+                        const cursorTarget = cursor > 0 ? `${messagesUrl}?last_id=${cursor}` : messagesUrl;
+                        const resMsg = await fetch(cursorTarget, {
                             headers: { 'Accept': 'application/json' }
                         });
                         if (!resMsg.ok) {
@@ -617,8 +631,16 @@
                         }
 
                         const data = await resMsg.json();
-                        let hasNew = false;
-                        if (data.messages && data.messages.length > 0) {
+                        const responseLatestId = Number(data.latest_message_id ?? 0);
+                        const responseMessageCount = Number(data.message_count ?? knownMessageCount);
+                        const hasNewSnapshot = responseLatestId > knownLatestMessageId
+                            || (Number.isFinite(responseMessageCount) && responseMessageCount !== knownMessageCount);
+
+                        if (hasNewSnapshot && typeof data.messages_html === 'string') {
+                            // Hanya daftar pesan thread aktif yang diganti; textarea balasan tetap utuh.
+                            replaceMessagesList(data.messages_html);
+                        } else if (Array.isArray(data.messages) && data.messages.length > 0) {
+                            let hasNew = false;
                             data.messages.forEach(msg => {
                                 const existingEl = document.getElementById('admin-msg-' + msg.id);
                                 if (!existingEl) {
@@ -631,7 +653,28 @@
                                     }
                                 }
                             });
-                            if (hasNew) scrollToBottom();
+                            if (hasNew) {
+                                scrollToLatestMessage();
+                            }
+                            noteRenderedMessages();
+                        }
+
+                        if (Number.isFinite(responseLatestId)) {
+                            knownLatestMessageId = Math.max(knownLatestMessageId, responseLatestId);
+                        }
+                        if (Number.isFinite(responseMessageCount)) {
+                            knownMessageCount = responseMessageCount;
+                        }
+                        if (Array.isArray(data.read_message_ids)) {
+                            data.read_message_ids.forEach(id => {
+                                const existingEl = document.getElementById('admin-msg-' + id);
+                                if (!existingEl) return;
+
+                                const statusEl = existingEl.querySelector('.read-status');
+                                if (statusEl && statusEl.dataset.isRead !== '1') {
+                                    statusEl.outerHTML = renderAdminReadStatusHtml(true);
+                                }
+                            });
                         }
 
                         // 2. Ambil update status sidebar threads
