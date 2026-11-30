@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="id" class="h-dvh overflow-hidden lg:h-auto lg:overflow-visible">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -16,7 +16,7 @@
         .chat-scroll::-webkit-scrollbar-thumb { background: #d6b5af; border-radius: 4px; }
     </style>
 </head>
-<body class="bg-[#FAF2EE] text-stone-800 antialiased min-h-screen flex flex-col lg:flex-row">
+<body class="bg-[#FAF2EE] text-stone-800 antialiased h-full lg:h-auto flex flex-col lg:flex-row overflow-hidden lg:overflow-visible">
 
     <!-- Mobile Topbar (< lg) -->
     <header class="lg:hidden bg-[#4D626C] text-white px-4 py-3 flex items-center justify-between sticky top-0 z-40 shadow-sm">
@@ -38,22 +38,22 @@
     </div>
 
     <!-- Main Content Area -->
-    <main class="flex-1 min-w-0 p-3 sm:p-5 lg:p-6 flex flex-col h-[calc(100vh-3.5rem)] lg:h-screen overflow-hidden">
+    <main class="flex-1 min-h-0 min-w-0 p-3 sm:p-5 lg:p-6 flex flex-col overflow-hidden lg:h-screen">
         
         <!-- Header Info -->
-        <div class="mb-3 flex items-center justify-between shrink-0">
-            <div>
-                <h1 class="text-xl sm:text-2xl font-extrabold text-[#5A121A] tracking-tight flex items-center gap-2">
+        <div class="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 shrink-0">
+            <div class="min-w-0">
+                <h1 class="text-xl sm:text-2xl font-extrabold text-[#5A121A] tracking-tight flex flex-wrap items-center gap-x-2 gap-y-1">
                     <span>Inbox Chat Pembeli</span>
-                    <span id="badgeTotalUnread" class="text-xs px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold {{ $totalUnread > 0 ? '' : 'hidden' }}">
+                    <span id="badgeTotalUnread" class="text-xs px-2.5 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold whitespace-nowrap shrink-0 {{ $totalUnread > 0 ? '' : 'hidden' }}">
                         {{ $totalUnread }} Belum Dibaca
                     </span>
                 </h1>
                 <p class="text-xs text-stone-500">Kelola obrolan langsung dan konsultasi pesanan pembeli toko kue.</p>
             </div>
-            <div class="flex items-center gap-2">
-                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
-                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+            <div class="flex items-center gap-2 shrink-0">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200 whitespace-nowrap">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse shrink-0"></span>
                     <span>Live Polling</span>
                 </span>
             </div>
@@ -75,71 +75,36 @@
         <div class="flex-1 bg-white rounded-2xl shadow-xs border border-stone-200/80 flex overflow-hidden min-h-0">
             
             <!-- Kolom Kiri: Daftar Thread Chat -->
-            <div id="threadSidebar" class="w-full sm:w-80 lg:w-96 border-r border-stone-200 flex flex-col shrink-0 {{ $activeThread ? 'hidden sm:flex' : 'flex' }}">
+            <div id="threadSidebar" class="w-full sm:w-80 lg:w-96 border-r border-stone-200 flex flex-col shrink-0 min-h-0 {{ $activeThread ? 'hidden sm:flex' : 'flex' }}">
                 <div class="p-3 border-b border-stone-100 bg-stone-50/60 flex items-center justify-between">
                     <span class="text-xs font-bold text-stone-700 uppercase tracking-wider">Semua Percakapan</span>
                     <span class="text-[11px] text-stone-400 font-mono">{{ $threads->count() }} Kontak</span>
                 </div>
 
-                <div id="threadListContainer" class="flex-1 overflow-y-auto divide-y divide-stone-100 chat-scroll">
-                    @forelse ($threads as $th)
-                        @php
-                            $isActive = $activeThread && $activeThread->id === $th->id;
-                        @endphp
-                        <a href="{{ route($panel === 'staff' ? 'staff.chat.index' : 'admin.chat.index', ['thread_id' => $th->id]) }}"
-                           class="thread-item block p-3.5 hover:bg-stone-50/80 transition-colors {{ $isActive ? 'bg-amber-50/50 border-l-4 border-[#6B0F1A]' : '' }}"
-                           data-thread-id="{{ $th->id }}">
-                            <div class="flex items-start justify-between gap-2">
-                                <div class="min-w-0 flex-1">
-                                    <div class="flex items-center gap-1.5">
-                                        <p class="text-xs font-bold text-stone-900 truncate">{{ $th->customer_name }}</p>
-                                        @if ($th->order_code)
-                                            <span class="text-[9px] px-1.5 py-0.2 rounded bg-amber-100 text-amber-800 font-mono font-semibold shrink-0">
-                                                #{{ $th->order_code }}
-                                            </span>
-                                        @endif
-                                        @if ($th->order)
-                                            <span class="text-[9px] px-1.5 py-0.2 rounded font-semibold shrink-0 {{ $th->order->status === \App\Enums\StatusPesanan::Pending ? 'bg-amber-50 text-amber-700 border border-amber-200' : ($th->order->status === \App\Enums\StatusPesanan::Proses ? 'bg-sky-50 text-sky-700 border border-sky-200' : 'bg-stone-100 text-stone-600') }}">
-                                                {{ $th->order->status->label() }}
-                                            </span>
-                                        @endif
-                                    </div>
-                                    <p class="text-[11px] text-stone-400 font-mono mt-0.5">{{ $th->customer_phone }}</p>
-                                    <p class="text-xs text-stone-500 truncate mt-1 leading-tight thread-last-message">
-                                        {{ $th->latestMessage?->message ?? 'Belum ada pesan' }}
-                                    </p>
-                                </div>
-                                <div class="text-right shrink-0">
-                                    <span class="text-[10px] text-stone-400 thread-time">
-                                        {{ $th->last_message_at ? $th->last_message_at->format('H:i') : '' }}
-                                    </span>
-                                    <div class="mt-1">
-                                        <span class="thread-badge inline-flex items-center justify-center px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#6B0F1A] text-white {{ $th->unread_admin_count > 0 ? '' : 'hidden' }}">
-                                            {{ $th->unread_admin_count }}
-                                        </span>
-                                    </div>
-                                </div>
-                            </div>
-                        </a>
-                    @empty
-                        <div class="p-8 text-center text-stone-400 text-xs">
-                            <svg class="w-8 h-8 mx-auto mb-2 text-stone-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z"/></svg>
-                            <span>Belum ada pesan dari pembeli.</span>
-                        </div>
-                    @endforelse
+                <div id="threadListContainer" class="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain divide-y divide-stone-100 chat-scroll">
+                    @include('admin.chat.thread-list', [
+                        'threads' => $threads,
+                        'activeThread' => $activeThread,
+                        'panel' => $panel,
+                    ])
                 </div>
             </div>
 
             <!-- Kolom Kanan: Ruang Percakapan Aktif -->
-            <div class="flex-1 flex flex-col min-w-0 {{ $activeThread ? 'flex' : 'hidden sm:flex' }}">
+            <div class="flex-1 flex flex-col min-w-0 min-h-0 {{ $activeThread ? 'flex' : 'hidden sm:flex' }}">
                 @if ($activeThread)
                     <!-- Top Thread Active Header -->
-                    <div class="p-3 sm:px-5 sm:py-3.5 border-b border-stone-200 bg-white flex items-center justify-between shrink-0 shadow-2xs">
+                    <div class="p-3 sm:px-5 sm:py-3.5 border-b border-stone-200 bg-white flex flex-wrap items-center justify-between gap-x-3 gap-y-2 shrink-0 shadow-2xs">
                         <div class="flex items-center gap-3 min-w-0">
-                            <!-- Mobile Back to thread list -->
-                            <a href="{{ route($panel === 'staff' ? 'staff.chat.index' : 'admin.chat.index') }}" class="sm:hidden p-1.5 rounded-lg text-stone-500 hover:bg-stone-100">
+                            <!-- Mobile: buka drawer daftar percakapan -->
+                            <button type="button"
+                                    id="mobileThreadDrawerOpen"
+                                    aria-controls="mobileThreadDrawer"
+                                    aria-expanded="false"
+                                    aria-label="Buka daftar percakapan"
+                                    class="sm:hidden p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 shrink-0 cursor-pointer">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
-                            </a>
+                            </button>
                             <div class="w-9 h-9 rounded-full bg-[#6B0F1A] text-white flex items-center justify-center font-bold text-xs shrink-0">
                                 {{ strtoupper(substr($activeThread->customer_name, 0, 1)) }}
                             </div>
@@ -147,18 +112,18 @@
                                 <h2 class="text-xs sm:text-sm font-bold text-stone-900 leading-tight truncate">
                                     {{ $activeThread->customer_name }}
                                 </h2>
-                                <div class="flex items-center gap-2 text-[11px] text-stone-500 font-mono">
-                                    <span>{{ $activeThread->customer_phone }}</span>
+                                <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500 font-mono min-w-0">
+                                    <span class="shrink-0 whitespace-nowrap">{{ $activeThread->customer_phone }}</span>
                                     @if ($activeThread->order_code)
-                                        <span class="text-[#6B0F1A] font-semibold">Terkait Pesanan: #{{ $activeThread->order_code }}</span>
+                                        <span class="text-[#6B0F1A] font-semibold min-w-0 wrap-anywhere">Terkait Pesanan: #{{ $activeThread->order_code }}</span>
                                     @endif
                                 </div>
                             </div>
                         </div>
 
                         <!-- Info Role Penjawab Saat Ini -->
-                        <div class="text-right shrink-0">
-                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold {{ auth()->user()->isAdmin() ? 'bg-purple-100 text-purple-800' : 'bg-sky-100 text-sky-800' }}">
+                        <div class="w-full sm:w-auto text-right shrink-0">
+                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap {{ auth()->user()->isAdmin() ? 'bg-purple-100 text-purple-800' : 'bg-sky-100 text-sky-800' }}">
                                 Menjawab sebagai: {{ auth()->user()->isAdmin() ? 'Admin' : 'Staf - '.auth()->user()->name }}
                             </span>
                         </div>
@@ -168,31 +133,31 @@
                         @php
                             $isAdminClosedOrder = in_array($activeOrder->status, [\App\Enums\StatusPesanan::Batal, \App\Enums\StatusPesanan::Ditolak, \App\Enums\StatusPesanan::Expired], true);
                         @endphp
-                        <div class="px-4 py-2.5 border-b border-stone-200 bg-[#FAF2EE]/60 flex flex-wrap items-center justify-between gap-2.5 text-xs shrink-0">
-                            <div class="flex flex-wrap items-center gap-2 min-w-0">
+                        <div class="px-4 py-2.5 border-b border-stone-200 bg-[#FAF2EE]/60 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-2 text-xs shrink-0">
+                            <div class="flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0 max-w-full">
                                 <span class="font-bold text-[#6B0F1A]">{{ \App\Enums\TipePesanan::labelFor($activeOrder->tipe_pesanan) }}</span>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white border border-stone-200 text-stone-700">
+                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-white border border-stone-200 text-stone-700 shrink-0 whitespace-nowrap">
                                     Status: {{ $activeOrder->status?->label() ?? '-' }}
                                 </span>
-                                <span class="text-stone-600 font-medium">
+                                <span class="text-stone-600 font-medium min-w-0 wrap-anywhere">
                                     {{ $activeOrder->items->count() }} item ({{ $activeOrder->items->sum('jumlah') }} pcs) &bull;
                                     <strong class="text-stone-900">Rp{{ number_format($activeOrder->total_harga, 0, ',', '.') }}</strong>
                                 </span>
                                 @if ($activeOrder->expires_at && $activeOrder->isCustomActive())
-                                    <span class="text-[11px] text-amber-700">
+                                    <span class="text-[11px] text-amber-700 min-w-0 wrap-anywhere">
                                         &bull; Batas: {{ $activeOrder->expires_at->format('d M Y H:i') }}
                                     </span>
                                 @endif
                             </div>
 
-                            <div class="flex flex-wrap items-center gap-2">
+                            <div class="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
                                 @if ($activeOrder->status === \App\Enums\StatusPesanan::Pending)
                                     @if ($activeOrder->tipe_pesanan === \App\Enums\TipePesanan::Custom)
                                         <form action="{{ route($panel === 'staff' ? 'staff.chat.approve' : 'admin.chat.approve', $activeThread) }}" method="POST" class="inline">
                                             @csrf
                                             <button type="submit"
                                                     onclick="return confirm('ACC 100% pesanan custom {{ $activeOrder->kode_pesanan }}? Kunci nomor HP akan dilepas.')"
-                                                    class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition cursor-pointer">
+                                                    class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition cursor-pointer whitespace-nowrap shrink-0">
                                                 ACC 100% Pesanan
                                             </button>
                                         </form>
@@ -201,14 +166,14 @@
                                         @csrf
                                         <button type="submit"
                                                 onclick="return confirm('Batalkan diskusi pesanan {{ $activeOrder->kode_pesanan }}? Kunci nomor HP akan dilepas.')"
-                                                class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-2xs transition cursor-pointer">
+                                                class="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold shadow-2xs transition cursor-pointer whitespace-nowrap shrink-0">
                                             Batalkan Diskusi
                                         </button>
                                     </form>
                                 @elseif ($activeOrder->status === \App\Enums\StatusPesanan::Proses)
-                                    <span class="text-[11px] font-semibold text-emerald-700">Sudah ACC 100% (Kunci No. HP Dilepas)</span>
+                                    <span class="text-[11px] font-semibold text-emerald-700 whitespace-nowrap">Sudah ACC 100% (Kunci No. HP Dilepas)</span>
                                 @elseif ($isAdminClosedOrder)
-                                    <span class="text-[11px] font-semibold text-rose-700">Diskusi Ditutup ({{ $activeOrder->status->label() }})</span>
+                                    <span class="text-[11px] font-semibold text-rose-700 whitespace-nowrap">Diskusi Ditutup ({{ $activeOrder->status->label() }})</span>
                                 @endif
                             </div>
                         </div>
@@ -219,7 +184,7 @@
                     @endif
 
                     <!-- Area Pesan -->
-                    <div id="adminChatMessagesContainer" class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-[#FAF2EE]/30 chat-scroll">
+                    <div id="adminChatMessagesContainer" class="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-4 sm:p-5 space-y-3 bg-[#FAF2EE]/30 chat-scroll">
                         <button type="button"
                                 id="adminJumpToLatest"
                                 class="hidden sticky bottom-2 z-20 mx-auto mb-2 flex items-center gap-1.5 rounded-full bg-[#6B0F1A] px-3.5 py-1.5 text-[11px] font-bold text-white shadow-lg transition hover:bg-[#520912] cursor-pointer">
@@ -228,7 +193,7 @@
                             </svg>
                             Pesan terbaru
                         </button>
-                        <div id="adminMessagesList" class="space-y-3">
+                        <div id="adminMessagesList" class="space-y-3 min-w-0 max-w-full">
                             @include('admin.chat.messages', [
                                 'activeThread' => $activeThread,
                                 'panel' => $panel,
@@ -297,6 +262,36 @@
     </main>
 
     @if ($activeThread)
+        <!-- Mobile: drawer daftar percakapan -->
+        <div id="mobileThreadDrawerBackdrop"
+             aria-hidden="true"
+             class="fixed inset-0 z-40 bg-black/40 opacity-0 pointer-events-none transition-opacity duration-300 sm:hidden"></div>
+
+        <aside id="mobileThreadDrawer"
+               role="dialog"
+               aria-modal="true"
+               aria-labelledby="mobileThreadDrawerTitle"
+               aria-hidden="true"
+               class="fixed inset-y-0 left-0 z-50 w-[88vw] max-w-sm bg-white shadow-2xl flex flex-col -translate-x-full transition-transform duration-300 ease-in-out sm:hidden">
+            <div class="p-3 border-b border-stone-100 bg-stone-50/60 flex items-center justify-between gap-2 shrink-0">
+                <button type="button"
+                        id="mobileThreadDrawerClose"
+                        aria-label="Tutup daftar percakapan"
+                        class="p-1.5 rounded-lg text-stone-500 hover:bg-stone-100 shrink-0 cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                </button>
+                <h2 id="mobileThreadDrawerTitle" class="min-w-0 truncate text-xs font-bold text-stone-700 uppercase tracking-wider">Semua Percakapan</h2>
+                <span class="text-[11px] text-stone-400 font-mono shrink-0">{{ $threads->count() }} Kontak</span>
+            </div>
+            <div id="mobileThreadListContainer" class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain divide-y divide-stone-100 chat-scroll">
+                @include('admin.chat.thread-list', [
+                    'threads' => $threads,
+                    'activeThread' => $activeThread,
+                    'panel' => $panel,
+                ])
+            </div>
+        </aside>
+
     <script>
         document.addEventListener('DOMContentLoaded', function () {
             const container = document.getElementById('adminChatMessagesContainer');
@@ -314,6 +309,45 @@
             const replyUrl = replyForm.getAttribute('action');
             const messagesUrl = "{{ route($panel === 'staff' ? 'staff.chat.messages' : 'admin.chat.messages', $activeThread, false) }}";
             const threadsUrl = "{{ route($panel === 'staff' ? 'staff.chat.threads' : 'admin.chat.threads', [], false) }}";
+            const openThreadDrawerButton = document.getElementById('mobileThreadDrawerOpen');
+            const closeThreadDrawerButton = document.getElementById('mobileThreadDrawerClose');
+            const threadDrawer = document.getElementById('mobileThreadDrawer');
+            const threadDrawerBackdrop = document.getElementById('mobileThreadDrawerBackdrop');
+
+            function openMobileThreadDrawer() {
+                if (!threadDrawer || !threadDrawerBackdrop) return;
+
+                threadDrawer.classList.remove('-translate-x-full');
+                threadDrawer.classList.add('translate-x-0');
+                threadDrawer.setAttribute('aria-hidden', 'false');
+                threadDrawerBackdrop.classList.remove('opacity-0', 'pointer-events-none');
+                threadDrawerBackdrop.classList.add('opacity-100', 'pointer-events-auto');
+                openThreadDrawerButton?.setAttribute('aria-expanded', 'true');
+                closeThreadDrawerButton?.focus();
+            }
+
+            function closeMobileThreadDrawer() {
+                if (!threadDrawer || !threadDrawerBackdrop) return;
+
+                threadDrawer.classList.remove('translate-x-0');
+                threadDrawer.classList.add('-translate-x-full');
+                threadDrawer.setAttribute('aria-hidden', 'true');
+                threadDrawerBackdrop.classList.remove('opacity-100', 'pointer-events-auto');
+                threadDrawerBackdrop.classList.add('opacity-0', 'pointer-events-none');
+                openThreadDrawerButton?.setAttribute('aria-expanded', 'false');
+            }
+
+            openThreadDrawerButton?.addEventListener('click', openMobileThreadDrawer);
+            closeThreadDrawerButton?.addEventListener('click', closeMobileThreadDrawer);
+            threadDrawerBackdrop?.addEventListener('click', closeMobileThreadDrawer);
+            document.addEventListener('keydown', function (event) {
+                if (event.key === 'Escape') {
+                    closeMobileThreadDrawer();
+                }
+            });
+            document.querySelectorAll('#mobileThreadDrawer .thread-item').forEach(function (item) {
+                item.addEventListener('click', closeMobileThreadDrawer);
+            });
 
             function escapeHtml(value) {
                 return String(value ?? '')
@@ -696,8 +730,7 @@
                         }
                         if (threadsData.threads) {
                             threadsData.threads.forEach(t => {
-                                const item = document.querySelector(`.thread-item[data-thread-id="${t.id}"]`);
-                                if (item) {
+                                document.querySelectorAll(`.thread-item[data-thread-id="${t.id}"]`).forEach(item => {
                                     const badge = item.querySelector('.thread-badge');
                                     const lastMsg = item.querySelector('.thread-last-message');
                                     const time = item.querySelector('.thread-time');
@@ -711,7 +744,7 @@
                                     }
                                     if (lastMsg && t.last_message) lastMsg.textContent = t.last_message;
                                     if (time && t.last_message_time) time.textContent = t.last_message_time;
-                                }
+                                });
                             });
                         }
                     } catch (e) {
