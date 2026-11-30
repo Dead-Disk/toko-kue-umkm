@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\BentukKue;
 use App\Enums\MetodePembayaran;
 use App\Enums\OpsiPengiriman;
+use App\Enums\StatusPesanan;
 use App\Enums\TipePesanan;
 use App\Models\CakeOption;
 use App\Models\Category;
@@ -12,6 +13,7 @@ use App\Models\ChatMessage;
 use App\Models\ChatThread;
 use App\Models\CustomerChatGrant;
 use App\Models\Order;
+use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\StoreSetting;
 use App\Models\User;
@@ -2117,5 +2119,143 @@ class ChatSystemTest extends TestCase
         ]);
 
         $this->app->instance('env', 'testing');
+    }
+
+    public function test_staff_chat_renders_mobile_safe_headers_and_scroll_containers(): void
+    {
+        $staff = User::factory()->create([
+            'name' => 'test',
+            'role' => 'staff',
+            'can_chat' => true,
+        ]);
+
+        $order = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-7311',
+            'nama_pemesan' => 'hali',
+            'nomor_wa' => '111111111100',
+            'status' => StatusPesanan::Batal,
+            'total_harga' => 55000,
+        ]);
+
+        OrderItem::factory()->custom()->for($order)->create([
+            'jumlah' => 1,
+            'subtotal' => 55000,
+        ]);
+
+        $thread = ChatThread::create([
+            'customer_name' => 'hali',
+            'customer_phone' => '111111111100',
+            'thread_type' => 'order',
+            'order_code' => $order->kode_pesanan,
+            'unread_admin_count' => 1,
+        ]);
+
+        $response = $this->actingAs($staff)
+            ->get(route('staff.chat.index', ['thread_id' => $thread->id]))
+            ->assertOk();
+
+        $response->assertSee('Live Polling', false)
+            ->assertSee('Menjawab sebagai: Staf - test', false)
+            ->assertSee('Terkait Pesanan: #ORD-20261130-7311', false)
+            ->assertSee('Status: Dibatalkan', false)
+            ->assertSee('1 item (1 pcs)', false)
+            ->assertSee('Rp55.000', false);
+
+        $response->assertSee('class="mb-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 shrink-0"', false)
+            ->assertSee('class="p-3 sm:px-5 sm:py-3.5 border-b border-stone-200 bg-white flex flex-wrap items-center justify-between gap-x-3 gap-y-2 shrink-0 shadow-2xs"', false)
+            ->assertSee('class="w-full sm:w-auto text-right shrink-0"', false)
+            ->assertSee('class="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500 font-mono min-w-0"', false)
+            ->assertSee('class="px-4 py-2.5 border-b border-stone-200 bg-[#FAF2EE]/60 flex flex-wrap items-center justify-between gap-x-2.5 gap-y-2 text-xs shrink-0"', false);
+
+        $response->assertSee('<html lang="id" class="h-dvh overflow-hidden lg:h-auto lg:overflow-visible">', false)
+            ->assertSee('class="bg-[#FAF2EE] text-stone-800 antialiased h-full lg:h-auto flex flex-col lg:flex-row overflow-hidden lg:overflow-visible"', false)
+            ->assertSee('class="flex-1 min-h-0 min-w-0 p-3 sm:p-5 lg:p-6 flex flex-col overflow-hidden lg:h-screen"', false)
+            ->assertSee('class="flex-1 bg-white rounded-2xl shadow-xs border border-stone-200/80 flex overflow-hidden min-h-0"', false)
+            ->assertSee('class="flex-1 flex flex-col min-w-0 min-h-0 flex"', false)
+            ->assertSee('id="threadListContainer" class="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain divide-y divide-stone-100 chat-scroll"', false)
+            ->assertSee('id="adminChatMessagesContainer" class="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain p-4 sm:p-5 space-y-3 bg-[#FAF2EE]/30 chat-scroll"', false)
+            ->assertSee('id="adminMessagesList" class="space-y-3 min-w-0 max-w-full"', false);
+    }
+
+    public function test_staff_chat_mobile_drawer_lists_threads_and_switches_sessions(): void
+    {
+        $staff = User::factory()->create([
+            'name' => 'test',
+            'role' => 'staff',
+            'can_chat' => true,
+        ]);
+
+        $activeOrder = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-7311',
+            'nama_pemesan' => 'hali',
+            'nomor_wa' => '111111111100',
+            'status' => StatusPesanan::Proses,
+            'total_harga' => 55000,
+        ]);
+
+        $activeThread = ChatThread::create([
+            'customer_name' => 'hali',
+            'customer_phone' => '111111111100',
+            'thread_type' => 'order',
+            'order_code' => $activeOrder->kode_pesanan,
+            'last_message_at' => now()->subMinute(),
+        ]);
+
+        ChatMessage::create([
+            'thread_id' => $activeThread->id,
+            'sender_type' => 'customer',
+            'sender_name' => 'hali',
+            'message' => 'Pesan aktif',
+        ]);
+
+        $otherOrder = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-9999',
+            'nama_pemesan' => 'Dewi',
+            'nomor_wa' => '081233334444',
+            'status' => StatusPesanan::Pending,
+            'total_harga' => 75000,
+        ]);
+
+        $otherThread = ChatThread::create([
+            'customer_name' => 'Dewi',
+            'customer_phone' => '081233334444',
+            'thread_type' => 'order',
+            'order_code' => $otherOrder->kode_pesanan,
+            'unread_admin_count' => 3,
+            'last_message_at' => now(),
+        ]);
+
+        ChatMessage::create([
+            'thread_id' => $otherThread->id,
+            'sender_type' => 'customer',
+            'sender_name' => 'Dewi',
+            'message' => 'Pesan untuk drawer',
+        ]);
+
+        $response = $this->actingAs($staff)
+            ->get(route('staff.chat.index', ['thread_id' => $activeThread->id]))
+            ->assertOk();
+
+        $response->assertSee('id="mobileThreadDrawerOpen"', false)
+            ->assertSee('id="mobileThreadDrawerBackdrop"', false)
+            ->assertSee('id="mobileThreadDrawer"', false)
+            ->assertSee('id="mobileThreadDrawerClose"', false)
+            ->assertSee('id="mobileThreadListContainer" class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden overscroll-contain divide-y divide-stone-100 chat-scroll"', false)
+            ->assertSee('Semua Percakapan', false)
+            ->assertSee('Dewi', false)
+            ->assertSee('081233334444', false)
+            ->assertSee('#ORD-20261130-9999', false)
+            ->assertSee('Pending', false)
+            ->assertSee('Pesan untuk drawer', false);
+
+        $html = (string) $response->getContent();
+        $otherThreadUrl = route('staff.chat.index', ['thread_id' => $otherThread->id]);
+
+        $this->assertSame(2, substr_count($html, 'Semua Percakapan'));
+        $this->assertSame(2, substr_count($html, $otherThreadUrl));
+        $this->assertMatchesRegularExpression('/thread-badge[^>]*>\s*3\s*<\/span>/', $html);
+        $this->assertStringContainsString('openMobileThreadDrawer', $html);
+        $this->assertStringContainsString('closeMobileThreadDrawer', $html);
+        $this->assertStringContainsString('querySelectorAll(`.thread-item[data-thread-id="${t.id}"]`)', $html);
     }
 }
