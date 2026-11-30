@@ -381,6 +381,47 @@ class ChatSystemTest extends TestCase
         ]);
     }
 
+    public function test_application_clock_uses_wib_for_php_and_carbon_dates(): void
+    {
+        $this->travelTo('2026-11-30 18:50:00');
+
+        $this->assertSame('Asia/Jakarta', date_default_timezone_get());
+        $this->assertSame('+07:00', date('P'));
+        $this->assertSame('2026-11-30 18:50', now()->format('Y-m-d H:i'));
+    }
+
+    public function test_admin_chat_uses_wib_for_message_time_and_expiry_deadline(): void
+    {
+        $this->travelTo('2026-11-30 18:50:00');
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $order = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-20261130-1850',
+            'nama_pemesan' => 'Rina',
+            'nomor_wa' => '081234567890',
+            'status' => StatusPesanan::Pending,
+            'expires_at' => now()->addDay(),
+        ]);
+        $thread = ChatThread::create([
+            'customer_name' => 'Rina',
+            'customer_phone' => '081234567890',
+            'thread_type' => 'order',
+            'order_code' => $order->kode_pesanan,
+            'unread_admin_count' => 1,
+        ]);
+
+        $this->actingAs($admin)
+            ->postJson(route('admin.chat.reply', $thread), ['message' => 'Balasan WIB'])
+            ->assertOk()
+            ->assertJsonPath('message.created_at', '18:50')
+            ->assertJsonPath('message.created_date', '30 Nov 2026');
+
+        $this->actingAs($admin)
+            ->get(route('admin.chat.index', ['thread_id' => $thread->id]))
+            ->assertOk()
+            ->assertSee('Batas: 01 Dec 2026 18:50 WIB');
+    }
+
     public function test_admin_can_send_a_captioned_image_and_poll_the_attachment_url(): void
     {
         Storage::fake('local');
