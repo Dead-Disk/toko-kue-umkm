@@ -7,20 +7,28 @@ use App\Enums\TipePesanan;
 use App\Models\CakeOption;
 use App\Models\ChatMessage;
 use App\Models\ChatThread;
+use App\Models\CustomerChatGrant;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\Product;
 use App\Models\StoreSetting;
 use App\Models\User;
+use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 use RuntimeException;
 
 class CustomOrderChatService
 {
     public const MAX_CUSTOM_QUANTITY = 5;
+
+    public const GRANT_COOKIE = 'customer_chat_grant_token';
+
+    public const GRANT_COOKIE_MINUTES = 43200;
 
     /**
      * Kumpulkan seluruh nomor HP penjual/admin/konfigurasi toko dalam format ternormalisasi.
@@ -378,10 +386,44 @@ class CustomOrderChatService
     }
 
     /**
-     * Simpan izin akses chat pesanan yang sudah terverifikasi ke session browser.
+     * Ambil token grant dari cookie browser. Cookie dienkripsi Laravel sehingga
+     * nilainya hanya bisa berasal dari aplikasi ini.
+     */
+    public function grantTokenFromRequest(Request $request): ?string
+    {
+        $token = $request->cookie(self::GRANT_COOKIE);
+
+        return is_string($token) && $token !== '' ? $token : null;
+    }
+
+    /**
+     * Simpan izin akses chat pesanan ke cookie khusus dan database, lalu
+     * sinkronkan session untuk kebutuhan tampilan. Token cookie yang sudah ada
+     * dipertahankan agar izin order lain dalam satu browser tidak terputus.
      */
     public function grantOrderChatSession(ChatThread $thread, Order $order, string $normalizedPhone): void
     {
+        $grantToken = $this->grantTokenFromRequest(request()) ?? Str::random(48);
+        $this->queueGrantTokenCookie($grantToken);
+
+        $pinFingerprint = filled($order->chat_pin)
+            ? hash('sha256', (string) $order->chat_pin)
+            : null;
+
+        CustomerChatGrant::query()->updateOrCreate(
+            [
+                'token_hash' => $this->hashGrantToken($grantToken),
+                'order_code' => $this->normalizedGrantOrderCode($order->kode_pesanan),
+            ],
+            [
+                'thread_id' => $thread->id,
+                'phone' => $normalizedPhone,
+                'pin_fingerprint' => $pinFingerprint,
+                'verified_at' => now(),
+                'expires_at' => now()->addMinutes(self::GRANT_COOKIE_MINUTES),
+            ]
+        );
+
         $verifiedOrders = session('customer_verified_orders', []);
         if (! is_array($verifiedOrders)) {
             $verifiedOrders = [];
@@ -390,14 +432,12 @@ class CustomOrderChatService
         $verifiedOrders[$order->kode_pesanan] = [
             'thread_id' => $thread->id,
             'phone' => $normalizedPhone,
-            'pin_fingerprint' => filled($order->chat_pin) ? hash('sha256', (string) $order->chat_pin) : null,
+            'pin_fingerprint' => $pinFingerprint,
             'verified_at' => now()->timestamp,
         ];
 
         $payload = [
             'customer_active_thread_id' => $thread->id,
-            'customer_verified_phone' => $normalizedPhone,
-            'customer_verified_order' => $order->kode_pesanan,
             'customer_verified_orders' => $verifiedOrders,
             'customer_chat_phone' => $normalizedPhone,
             'customer_chat_name' => $order->nama_pemesan,
@@ -412,9 +452,11 @@ class CustomOrderChatService
     }
 
     /**
-     * Periksa apakah session browser saat ini memiliki izin akses valid ke ruang chat kode pesanan tertentu.
+     * Periksa apakah browser pembeli memiliki izin akses valid ke ruang chat pesanan.
+     * Cookie grant adalah sumber kebenaran utama; session lama tetap dipakai
+     * sebagai fallback untuk browser yang verifikasi sebelum fitur ini ada.
      */
-    public function hasVerifiedOrderAccess(string $orderCode): bool
+    public function hasVerifiedOrderAccess(string $orderCode, ?string $grantToken = null): bool
     {
         $trimmedCode = trim($orderCode);
         if ($trimmedCode === '') {
@@ -433,6 +475,11 @@ class CustomOrderChatService
         }
 
         $orderPhone = ChatThread::normalizePhone($order->nomor_wa);
+
+        if ($this->matchesOrderGrant($grantToken, $order, $thread, $orderPhone)) {
+            return true;
+        }
+
         $verifiedOrders = session('customer_verified_orders', []);
 
         if (! is_array($verifiedOrders) || ! isset($verifiedOrders[$order->kode_pesanan])) {
@@ -459,10 +506,167 @@ class CustomOrderChatService
     }
 
     /**
-     * Hapus seluruh tanda verifikasi chat dari session browser pembeli.
+     * Periksa apakah session pembeli saat ini boleh mengakses thread tertentu.
+     * Thread pesanan memakai izin PIN yang sudah terverifikasi; thread inquiry
+     * memakai thread aktif/token rahasia yang dibuat saat percakapan dimulai.
+     * Token dari halaman dipakai sebagai fallback agar tab lama tidak gagal
+     * hanya karena token session sudah ditimpa oleh tab pesanan lain.
+     */
+    public function hasVerifiedThreadAccess(ChatThread $thread, ?string $pageToken = null, ?string $grantToken = null): bool
+    {
+        if ($thread->thread_type === 'order' && filled($thread->order_code)) {
+            return $this->hasVerifiedOrderAccess($thread->order_code, $grantToken);
+        }
+
+        if ((int) session('customer_active_thread_id') === $thread->id) {
+            return true;
+        }
+
+        $plainToken = $pageToken ?: session('customer_plain_access_token');
+
+        return is_string($plainToken)
+            && $plainToken !== ''
+            && hash_equals((string) $thread->access_token, ChatThread::hashAccessToken($plainToken));
+    }
+
+    /**
+     * Resolve thread yang sah untuk permintaan chat pembeli. Thread_id dari
+     * halaman lebih diutamakan daripada thread aktif terakhir di session.
+     */
+    public function resolveAccessibleChatThread(?int $requestedThreadId, ?string $pageToken = null, ?string $grantToken = null): ?ChatThread
+    {
+        if ($requestedThreadId !== null && $requestedThreadId > 0) {
+            $thread = ChatThread::find($requestedThreadId);
+            if (! $thread || ! $this->hasVerifiedThreadAccess($thread, $pageToken, $grantToken)) {
+                return null;
+            }
+
+            $this->syncActiveThread($thread->id);
+
+            return $thread;
+        }
+
+        $sessionThreadId = (int) session('customer_active_thread_id', 0);
+        if ($sessionThreadId <= 0) {
+            $recoveredThread = $this->resolveRecentGrantThread($grantToken);
+
+            return $recoveredThread;
+        }
+
+        $thread = ChatThread::find($sessionThreadId);
+        if (! $thread || ! $this->hasVerifiedThreadAccess($thread, $pageToken, $grantToken)) {
+            $recoveredThread = $this->resolveRecentGrantThread($grantToken);
+
+            return $recoveredThread;
+        }
+
+        return $thread;
+    }
+
+    /**
+     * Tulis thread aktif hanya jika benar-benar berubah. Polling tiap 3,5 detik
+     * tidak perlu menimpa session setiap kali karena dapat memicu race antar tab.
+     */
+    public function syncActiveThread(int $threadId): void
+    {
+        if ((int) session('customer_active_thread_id', 0) !== $threadId) {
+            session(['customer_active_thread_id' => $threadId]);
+        }
+    }
+
+    /**
+     * Samakan thread aktif di session dengan thread pesanan yang sedang dibuka
+     * pembeli. Ini bukan pemberian izin baru — izin PIN sudah diverifikasi.
+     */
+    public function activateOrderThread(ChatThread $thread, Order $order): void
+    {
+        $this->syncActiveThread($thread->id);
+        session([
+            'customer_chat_phone' => ChatThread::normalizePhone($order->nomor_wa),
+            'customer_chat_name' => $order->nama_pemesan,
+            'customer_chat_order' => $order->kode_pesanan,
+        ]);
+    }
+
+    /**
+     * Apakah session pembeli masih menyimpan petunjuk verifikasi chat? Dipakai
+     * untuk membedakan salah sinkron sesi (masih bisa dipulihkan) dari sesi yang
+     * memang sudah habis dan wajib verifikasi ulang.
+     */
+    public function hasAnyCustomerChatSession(?string $grantToken = null): bool
+    {
+        if ($this->hasAnyCustomerChatGrant($grantToken)) {
+            return true;
+        }
+
+        $verifiedOrders = session('customer_verified_orders', []);
+
+        return (int) session('customer_active_thread_id', 0) > 0
+            || filled(session('customer_plain_access_token'))
+            || (is_array($verifiedOrders) && $verifiedOrders !== []);
+    }
+
+    /**
+     * @return array{error: string, reason: string, retryable: bool, redirect_url: string}
+     */
+    public function accessDeniedPayload(?string $message = null, ?string $orderCode = null, ?string $grantToken = null): array
+    {
+        $retryable = $this->hasAnyCustomerChatSession($grantToken);
+
+        return [
+            'error' => $message ?? 'Sesi chat belum terverifikasi atau telah berakhir.',
+            'reason' => $retryable ? 'session_mismatch' : 'session_expired',
+            'retryable' => $retryable,
+            'redirect_url' => route('customer.chat.index', array_filter([
+                'mode' => $orderCode ? 'order' : null,
+                'order' => $orderCode,
+            ])),
+        ];
+    }
+
+    /**
+     * Hapus izin satu pesanan tanpa memutus izin order lain dalam cookie yang sama.
+     */
+    public function revokeOrderGrant(string $orderCode, ?string $grantToken = null): void
+    {
+        $trimmedCode = trim($orderCode);
+        if ($trimmedCode === '') {
+            return;
+        }
+
+        if (filled($grantToken)) {
+            CustomerChatGrant::query()
+                ->where('token_hash', $this->hashGrantToken($grantToken))
+                ->where('order_code', $this->normalizedGrantOrderCode($trimmedCode))
+                ->delete();
+        }
+
+        $verifiedOrders = session('customer_verified_orders', []);
+        if (is_array($verifiedOrders)) {
+            foreach (array_keys($verifiedOrders) as $verifiedOrderCode) {
+                if (strcasecmp((string) $verifiedOrderCode, $trimmedCode) === 0) {
+                    unset($verifiedOrders[$verifiedOrderCode]);
+                }
+            }
+
+            session(['customer_verified_orders' => $verifiedOrders]);
+        }
+    }
+
+    /**
+     * Hapus seluruh tanda verifikasi chat dari session, cookie, dan database.
      */
     public function forgetCustomerChatSession(): void
     {
+        $grantToken = $this->grantTokenFromRequest(request());
+
+        if ($grantToken !== null) {
+            CustomerChatGrant::query()
+                ->where('token_hash', $this->hashGrantToken($grantToken))
+                ->delete();
+            Cookie::expire(self::GRANT_COOKIE, '/');
+        }
+
         session()->forget([
             'customer_active_thread_id',
             'customer_plain_access_token',
@@ -474,5 +678,108 @@ class CustomOrderChatService
             'customer_chat_order',
             'customer_chat_intended_order',
         ]);
+    }
+
+    /**
+     * Pulihkan thread order terakhir yang masih memiliki grant sah, misalnya
+     * setelah logout penjual meng-invalidate session browser yang sama.
+     */
+    public function resolveRecentGrantThread(?string $grantToken = null): ?ChatThread
+    {
+        if (blank($grantToken)) {
+            return null;
+        }
+
+        $grants = CustomerChatGrant::query()
+            ->where('token_hash', $this->hashGrantToken($grantToken))
+            ->orderByDesc('verified_at')
+            ->orderByDesc('id')
+            ->limit(20)
+            ->get();
+
+        foreach ($grants as $grant) {
+            if ($grant->expires_at?->isPast()) {
+                continue;
+            }
+
+            if (! $this->hasVerifiedOrderAccess($grant->order_code, $grantToken)) {
+                continue;
+            }
+
+            $thread = ChatThread::find($grant->thread_id);
+            if ($thread) {
+                return $thread;
+            }
+        }
+
+        return null;
+    }
+
+    private function hashGrantToken(string $grantToken): string
+    {
+        return hash('sha256', $grantToken);
+    }
+
+    private function normalizedGrantOrderCode(string $orderCode): string
+    {
+        return strtoupper(trim($orderCode));
+    }
+
+    private function queueGrantTokenCookie(string $grantToken): void
+    {
+        Cookie::queue(
+            self::GRANT_COOKIE,
+            $grantToken,
+            self::GRANT_COOKIE_MINUTES,
+            '/',
+            null,
+            (bool) config('session.secure', false),
+            true,
+            false,
+            'lax'
+        );
+    }
+
+    private function hasAnyCustomerChatGrant(?string $grantToken): bool
+    {
+        if (blank($grantToken)) {
+            return false;
+        }
+
+        return CustomerChatGrant::query()
+            ->where('token_hash', $this->hashGrantToken($grantToken))
+            ->where(function ($query): void {
+                $query->whereNull('expires_at')->orWhere('expires_at', '>', now());
+            })
+            ->exists();
+    }
+
+    private function matchesOrderGrant(?string $grantToken, Order $order, ChatThread $thread, string $orderPhone): bool
+    {
+        if (blank($grantToken)) {
+            return false;
+        }
+
+        $grant = CustomerChatGrant::query()
+            ->where('token_hash', $this->hashGrantToken($grantToken))
+            ->where('order_code', $this->normalizedGrantOrderCode($order->kode_pesanan))
+            ->first();
+
+        if (! $grant || (int) $grant->thread_id !== $thread->id || $grant->phone !== $orderPhone) {
+            return false;
+        }
+
+        if ($grant->expires_at?->isPast()) {
+            return false;
+        }
+
+        if (filled($order->chat_pin)) {
+            $expectedFingerprint = hash('sha256', (string) $order->chat_pin);
+
+            return is_string($grant->pin_fingerprint)
+                && hash_equals($expectedFingerprint, $grant->pin_fingerprint);
+        }
+
+        return $grant->pin_fingerprint === null;
     }
 }

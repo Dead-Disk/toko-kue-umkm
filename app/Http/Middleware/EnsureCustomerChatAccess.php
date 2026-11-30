@@ -21,6 +21,8 @@ class EnsureCustomerChatAccess
      */
     public function handle(Request $request, Closure $next): Response
     {
+        $grantToken = $this->chatService->grantTokenFromRequest($request);
+
         // 1. Akses URL langsung ruang chat pesanan (/customer/chat/pesanan/{kode_pesanan})
         $routeOrderCode = $request->route('kode_pesanan');
         if (is_string($routeOrderCode) && $routeOrderCode !== '') {
@@ -31,7 +33,7 @@ class EnsureCustomerChatAccess
             // Pesanan reguler tidak memiliki ruang chat sama sekali.
             abort_if($order !== null && ! $order->hasChatRoom(), 404);
 
-            if (! $order || ! $this->chatService->hasVerifiedOrderAccess($order->kode_pesanan)) {
+            if (! $order || ! $this->chatService->hasVerifiedOrderAccess($order->kode_pesanan, $grantToken)) {
                 $targetCode = $order?->kode_pesanan ?? strtoupper($trimmedCode);
                 session(['customer_chat_intended_order' => $targetCode]);
 
@@ -48,7 +50,7 @@ class EnsureCustomerChatAccess
             // Session sudah valid — pastikan thread ada (idempoten), lalu lanjutkan.
             // Tidak perlu memanggil grantOrderChatSession() lagi; session telah terverifikasi
             // sebelumnya melalui verifyOrder() dan tidak boleh di-refresh tanpa PIN ulang.
-            ChatThread::firstOrCreate(
+            $thread = ChatThread::firstOrCreate(
                 ['order_code' => $order->kode_pesanan],
                 [
                     'customer_name' => $order->nama_pemesan,
@@ -60,68 +62,68 @@ class EnsureCustomerChatAccess
                 ]
             );
 
+            // Halaman yang dibuka dan endpoint polling wajib memakai thread yang sama.
+            $this->chatService->activateOrderThread($thread, $order);
+
             return $next($request);
         }
 
         // 2. Endpoint chat aktif (send, poll, add item, attachment)
-        $sessionThreadId = session('customer_active_thread_id');
-        if (! $sessionThreadId) {
-            return $this->denyAccess($request);
-        }
+        // Halaman chat mengirim thread_id (dan token untuk inquiry) agar endpoint
+        // memakai thread yang sedang dibuka, bukan thread aktif terakhir di session.
+        $requestedThreadId = $this->requestedThreadId($request);
+        $thread = $this->chatService->resolveAccessibleChatThread(
+            $requestedThreadId,
+            $this->requestedThreadToken($request),
+            $grantToken
+        );
 
-        $thread = ChatThread::find($sessionThreadId);
         if (! $thread) {
-            $this->chatService->forgetCustomerChatSession();
-
-            return $this->denyAccess($request);
+            return $this->denyAccess($request, grantToken: $grantToken);
         }
 
         if ($thread->thread_type === 'order' && filled($thread->order_code)) {
             $order = Order::where('kode_pesanan', $thread->order_code)->first();
 
             if ($order === null || ! $order->hasChatRoom()) {
-                $orderCode = $thread->order_code;
-                $this->chatService->forgetCustomerChatSession();
-
                 return $this->denyAccess(
                     $request,
-                    $orderCode,
-                    'Ruang chat hanya tersedia untuk pesanan custom cake. Pesanan kue reguler tidak memiliki ruang chat.'
+                    $thread->order_code,
+                    'Ruang chat hanya tersedia untuk pesanan custom cake. Pesanan kue reguler tidak memiliki ruang chat.',
+                    $grantToken
                 );
-            }
-
-            if (! $this->chatService->hasVerifiedOrderAccess($thread->order_code)) {
-                $orderCode = $thread->order_code;
-                $this->chatService->forgetCustomerChatSession();
-
-                return $this->denyAccess($request, $orderCode);
             }
         }
 
         return $next($request);
     }
 
-    private function denyAccess(Request $request, ?string $orderCode = null, ?string $message = null): Response
+    private function requestedThreadId(Request $request): ?int
     {
-        $message ??= 'Sesi chat belum terverifikasi atau telah berakhir.';
+        $raw = $request->query('thread_id', $request->input('thread_id'));
+
+        return is_scalar($raw) && (int) $raw > 0 ? (int) $raw : null;
+    }
+
+    private function requestedThreadToken(Request $request): ?string
+    {
+        $raw = $request->query('thread_token', $request->input('thread_token'));
+
+        return is_string($raw) && $raw !== '' ? $raw : null;
+    }
+
+    private function denyAccess(Request $request, ?string $orderCode = null, ?string $message = null, ?string $grantToken = null): Response
+    {
+        $payload = $this->chatService->accessDeniedPayload($message, $orderCode, $grantToken);
 
         if ($request->expectsJson() || $request->is('customer/chat/send') || $request->is('customer/chat/poll') || $request->is('customer/chat/items')) {
-            return response()->json([
-                'error' => $message,
-                'redirect_url' => route('customer.chat.index', array_filter([
-                    'mode' => $orderCode ? 'order' : null,
-                    'order' => $orderCode,
-                ])),
-            ], 403);
+            return response()->json($payload, 403);
         }
 
         return redirect()
-            ->route('customer.chat.index', array_filter([
-                'mode' => $orderCode ? 'order' : null,
-                'order' => $orderCode,
-            ]))
+            ->to($payload['redirect_url'])
             ->withErrors([
-                'verification' => $message,
+                'verification' => $payload['error'],
             ]);
     }
 }

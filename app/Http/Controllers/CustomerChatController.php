@@ -11,6 +11,7 @@ use App\Models\ChatMessage;
 use App\Models\ChatThread;
 use App\Models\Order;
 use App\Models\Product;
+use App\Models\StoreSetting;
 use App\Services\CustomOrderChatService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -24,6 +25,8 @@ use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class CustomerChatController extends Controller
 {
+    private ?string $cachedStoreSenderName = null;
+
     public function __construct(public CustomOrderChatService $chatService) {}
 
     /**
@@ -31,6 +34,8 @@ class CustomerChatController extends Controller
      */
     public function index(Request $request): View|RedirectResponse
     {
+        $grantToken = $this->chatService->grantTokenFromRequest($request);
+
         // 1. Jika pembeli membuka URL dengan ?token=..., arahkan ke verifikasi PIN
         // terlebih dahulu untuk thread pesanan yang dilindungi PIN.
         // Token hanya berlaku untuk thread inquiry (pra-order) tanpa PIN.
@@ -54,7 +59,7 @@ class CustomerChatController extends Controller
                             ]);
                     }
 
-                    if (! $this->chatService->hasVerifiedOrderAccess($intendedCode)) {
+                    if (! $this->chatService->hasVerifiedOrderAccess($intendedCode, $grantToken)) {
                         // Belum ada session valid — paksa verifikasi ulang.
                         session(['customer_chat_intended_order' => $intendedCode]);
 
@@ -68,9 +73,10 @@ class CustomerChatController extends Controller
                             ]);
                     }
 
-                    // Session sudah valid — tampilkan chat tanpa memperpanjang session.
+                    // Session sudah valid — tampilkan chat tanpa memperpanjang izin PIN.
                     if ($linkedOrder) {
                         $this->chatService->expireIfPastDue($linkedOrder);
+                        $this->chatService->activateOrderThread($tokenThread, $linkedOrder);
                     }
                     $tokenThread->load(['messages' => fn ($query) => $query->orderBy('id')]);
                 } else {
@@ -78,8 +84,6 @@ class CustomerChatController extends Controller
                     session([
                         'customer_active_thread_id' => $tokenThread->id,
                         'customer_plain_access_token' => $tokenThread->plainAccessToken,
-                        'customer_verified_phone' => $tokenThread->customer_phone,
-                        'customer_verified_order' => null,
                         'customer_chat_phone' => $tokenThread->customer_phone,
                         'customer_chat_name' => $tokenThread->customer_name,
                         'customer_chat_order' => null,
@@ -106,20 +110,27 @@ class CustomerChatController extends Controller
         // tahan akses isi chat dan arahkan ke form verifikasi Kode Pesanan + No. HP + PIN.
         $forceVerify = $request->filled('verify')
             || ($request->query('mode') === 'order' && ! $request->has('order'))
-            || ($requestedOrderCode !== null && ! $this->chatService->hasVerifiedOrderAccess($requestedOrderCode));
+            || ($requestedOrderCode !== null && ! $this->chatService->hasVerifiedOrderAccess($requestedOrderCode, $grantToken));
 
         if ($request->filled('verify') || ($request->query('mode') === 'order' && ! $request->has('order'))) {
+            // Cukup cabut izin pesanan yang sedang diverifikasi ulang. Izin pesanan
+            // lain harus tetap berlaku agar tab chat yang sudah terbuka tidak
+            // kehilangan akses saat pembeli membuka form verifikasi di tab lain.
+            $orderCodeToReverify = $requestedOrderCode ?? session('customer_chat_intended_order');
+            if (is_string($orderCodeToReverify) && $orderCodeToReverify !== '') {
+                $this->chatService->revokeOrderGrant($orderCodeToReverify, $grantToken);
+            }
+
             session()->forget([
                 'customer_active_thread_id',
                 'customer_plain_access_token',
                 'customer_verified_phone',
                 'customer_verified_order',
-                'customer_verified_orders',
                 'customer_chat_order',
             ]);
         }
 
-        if ($requestedOrderCode !== null && ! $this->chatService->hasVerifiedOrderAccess($requestedOrderCode)) {
+        if ($requestedOrderCode !== null && ! $this->chatService->hasVerifiedOrderAccess($requestedOrderCode, $grantToken)) {
             session(['customer_chat_intended_order' => strtoupper($requestedOrderCode)]);
         }
 
@@ -127,7 +138,7 @@ class CustomerChatController extends Controller
         $thread = null;
 
         if (! $forceVerify) {
-            if ($requestedOrderCode !== null && $this->chatService->hasVerifiedOrderAccess($requestedOrderCode)) {
+            if ($requestedOrderCode !== null && $this->chatService->hasVerifiedOrderAccess($requestedOrderCode, $grantToken)) {
                 $matchedOrder = Order::where('kode_pesanan', $requestedOrderCode)->first()
                     ?? Order::whereRaw('LOWER(kode_pesanan) = ?', [strtolower($requestedOrderCode)])->first();
 
@@ -138,6 +149,10 @@ class CustomerChatController extends Controller
 
                     // Session sudah valid — TIDAK panggil grantOrderChatSession() lagi.
                     // Session hanya boleh di-grant melalui verifyOrder() setelah PIN diverifikasi.
+                    // Cukup samakan thread aktif dengan pesanan yang sedang dibuka.
+                    if ($thread) {
+                        $this->chatService->activateOrderThread($thread, $matchedOrder);
+                    }
                 }
             } elseif ($sessionThreadId) {
                 $candidate = ChatThread::with([
@@ -146,13 +161,28 @@ class CustomerChatController extends Controller
 
                 if ($candidate) {
                     if ($candidate->thread_type === 'order' && filled($candidate->order_code)) {
-                        if ($this->chatService->hasVerifiedOrderAccess($candidate->order_code)) {
+                        // Thread aktif bisa tertinggal dari tab lain. Jangan hapus
+                        // seluruh izin PIN; cukup abaikan kandidat yang tidak valid.
+                        if ($this->chatService->hasVerifiedOrderAccess($candidate->order_code, $grantToken)) {
                             $thread = $candidate;
-                        } else {
-                            $this->chatService->forgetCustomerChatSession();
                         }
                     } else {
                         $thread = $candidate;
+                    }
+                }
+            }
+
+            if (! $thread) {
+                // Session bisa hilang saat logout penjual di browser yang sama.
+                // Grant cookie masih sah, jadi pulihkan thread order terakhir.
+                $recoveredThread = $this->chatService->resolveRecentGrantThread($grantToken);
+                if ($recoveredThread) {
+                    $thread = ChatThread::with([
+                        'messages' => fn ($query) => $query->orderBy('id'),
+                    ])->find($recoveredThread->id);
+
+                    if ($thread?->order) {
+                        $this->chatService->activateOrderThread($thread, $thread->order);
                     }
                 }
             }
@@ -195,6 +225,7 @@ class CustomerChatController extends Controller
             'messages' => fn ($query) => $query->orderBy('id'),
         ])->where('order_code', $order->kode_pesanan)->firstOrFail();
 
+        $this->chatService->activateOrderThread($thread, $order);
         $this->markSellerMessagesAsRead($thread);
         $thread->plainAccessToken = $this->resolveSessionPlainToken($thread);
 
@@ -414,8 +445,6 @@ class CustomerChatController extends Controller
         session([
             'customer_active_thread_id' => $thread->id,
             'customer_plain_access_token' => $thread->plainAccessToken,
-            'customer_verified_phone' => $normalizedPhone,
-            'customer_verified_order' => null,
             'customer_chat_phone' => $normalizedPhone,
             'customer_chat_name' => $thread->customer_name,
             'customer_chat_order' => null,
@@ -452,13 +481,14 @@ class CustomerChatController extends Controller
      */
     public function addCustomItem(StoreCustomOrderItemRequest $request): JsonResponse|RedirectResponse
     {
-        $sessionThreadId = session('customer_active_thread_id');
-        if (! $sessionThreadId) {
-            return response()->json(['error' => 'Sesi chat belum terverifikasi atau telah berakhir.'], 403);
+        $thread = $this->resolvePollingThread($request);
+        if (! $thread) {
+            return response()->json($this->chatService->accessDeniedPayload(
+                grantToken: $this->chatService->grantTokenFromRequest($request)
+            ), 403);
         }
 
-        $thread = ChatThread::find($sessionThreadId);
-        if (! $thread || $thread->thread_type !== 'order' || blank($thread->order_code)) {
+        if ($thread->thread_type !== 'order' || blank($thread->order_code)) {
             return response()->json(['error' => 'Penambahan item hanya tersedia di ruang chat pesanan custom aktif.'], 422);
         }
 
@@ -514,14 +544,11 @@ class CustomerChatController extends Controller
      */
     public function sendMessage(Request $request): JsonResponse
     {
-        $sessionThreadId = session('customer_active_thread_id');
-        if (! $sessionThreadId) {
-            return response()->json(['error' => 'Sesi chat belum terverifikasi atau telah berakhir.'], 403);
-        }
-
-        $thread = ChatThread::find($sessionThreadId);
+        $thread = $this->resolvePollingThread($request);
         if (! $thread) {
-            return response()->json(['error' => 'Thread chat tidak ditemukan.'], 404);
+            return response()->json($this->chatService->accessDeniedPayload(
+                grantToken: $this->chatService->grantTokenFromRequest($request)
+            ), 403);
         }
 
         $order = null;
@@ -592,14 +619,14 @@ class CustomerChatController extends Controller
      */
     public function pollMessages(Request $request): JsonResponse
     {
-        $sessionThreadId = session('customer_active_thread_id');
-        if (! $sessionThreadId) {
-            return response()->json(['messages' => [], 'thread' => null]);
-        }
-
-        $thread = ChatThread::find($sessionThreadId);
+        $thread = $this->resolvePollingThread($request);
         if (! $thread) {
-            return response()->json(['messages' => [], 'thread' => null]);
+            return response()->json(
+                $this->chatService->accessDeniedPayload(
+                    grantToken: $this->chatService->grantTokenFromRequest($request)
+                ),
+                403
+            );
         }
 
         $order = null;
@@ -618,6 +645,8 @@ class CustomerChatController extends Controller
         }
 
         $lastId = (int) $request->query('last_id', 0);
+        $latestMessageId = (int) ($thread->messages()->max('id') ?? 0);
+        $messageCount = $thread->messages()->count();
 
         $messagesQuery = $thread->messages()->orderBy('id', 'asc');
         if ($lastId > 0) {
@@ -631,7 +660,7 @@ class CustomerChatController extends Controller
 
         $plainToken = $this->resolveSessionPlainToken($thread);
 
-        return response()->json([
+        $payload = [
             'thread' => [
                 'id' => $thread->id,
                 'customer_name' => $thread->customer_name,
@@ -643,16 +672,31 @@ class CustomerChatController extends Controller
             ],
             'order' => $order ? $this->formatOrderSummary($order) : null,
             'messages' => $messages->map(fn (ChatMessage $msg) => $this->formatCustomerMessage($msg)),
-        ]);
+            'read_message_ids' => $this->readMessageIds($thread, ['customer']),
+            'latest_message_id' => $latestMessageId,
+            'message_count' => $messageCount,
+        ];
+
+        // Kirim potongan kotak pesan hanya ketika ada pesan baru supaya pembeli
+        // cukup mengganti isi box chat tanpa me-reload halaman.
+        if ($messages->isNotEmpty()) {
+            $thread->load(['messages' => fn ($query) => $query->orderBy('id')]);
+            $payload['messages_html'] = view('customer.chat.messages', [
+                'thread' => $thread,
+                'storeSenderName' => $this->storeSenderName(),
+            ])->render();
+        }
+
+        return response()->json($payload);
     }
 
     /**
      * Tampilkan lampiran hanya jika sesi pembeli terverifikasi untuk thread pesan ini.
      */
-    public function attachment(ChatMessage $chatMessage): BinaryFileResponse
+    public function attachment(Request $request, ChatMessage $chatMessage): BinaryFileResponse
     {
-        $sessionThreadId = session('customer_active_thread_id');
-        abort_unless($sessionThreadId && $chatMessage->thread_id === (int) $sessionThreadId, 404);
+        $thread = $this->resolvePollingThread($request);
+        abort_unless($thread && $chatMessage->thread_id === $thread->id, 404);
         abort_unless($chatMessage->thread?->isInboxEligible() ?? false, 404);
 
         $path = $chatMessage->attachment_path;
@@ -724,6 +768,7 @@ class CustomerChatController extends Controller
             'activeOrder' => $activeOrder,
             'canAddCustomItems' => $canAddCustomItems,
             'isClosedOrder' => $activeOrder !== null && $this->isOrderClosedForMessaging($activeOrder),
+            'storeSenderName' => $this->storeSenderName(),
             'cakeOptions' => $canAddCustomItems ? CakeOption::with('category')->orderBy('bentuk')->orderBy('ukuran')->get() : collect(),
             'categoriesWithOptions' => $canAddCustomItems ? Category::query()->whereHas('cakeOptions')->orderBy('nama_kategori')->get() : collect(),
             'products' => $canAddCustomItems ? Product::query()->with('category')->orderBy('nama_kue')->get() : collect(),
@@ -736,17 +781,47 @@ class CustomerChatController extends Controller
     }
 
     /**
+     * Polling harus memakai thread yang sama dengan halaman chat yang sedang
+     * dibuka pembeli, bukan sekadar thread aktif terakhir di session.
+     */
+    private function resolvePollingThread(Request $request): ?ChatThread
+    {
+        return $this->chatService->resolveAccessibleChatThread(
+            $this->requestedThreadId($request),
+            $this->requestedThreadToken($request),
+            $this->chatService->grantTokenFromRequest($request)
+        );
+    }
+
+    private function requestedThreadId(Request $request): ?int
+    {
+        $raw = $request->query('thread_id', $request->input('thread_id'));
+
+        return is_scalar($raw) && (int) $raw > 0 ? (int) $raw : null;
+    }
+
+    private function requestedThreadToken(Request $request): ?string
+    {
+        $raw = $request->query('thread_token', $request->input('thread_token'));
+
+        return is_string($raw) && $raw !== '' ? $raw : null;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     private function formatCustomerMessage(ChatMessage $msg): array
     {
+        $identity = $this->customerSenderIdentity($msg);
+
         return [
             'id' => $msg->id,
             'sender_type' => $msg->sender_type,
-            'sender_name' => $msg->sender_name,
+            'sender_name' => $identity['sender_name'],
+            'sender_badge' => $identity['sender_badge'],
             'message' => $msg->message,
             'attachment_url' => $msg->attachment_path
-                ? route('customer.chat.attachment', $msg, false)
+                ? route('customer.chat.attachment', $msg, false).'?thread_id='.$msg->thread_id
                 : null,
             'created_at' => $msg->created_at->format('H:i'),
             'created_date' => $msg->created_at->format('d M Y'),
@@ -754,6 +829,53 @@ class CustomerChatController extends Controller
             'is_system' => $msg->sender_type === 'system',
             'is_read' => (bool) $msg->is_read,
         ];
+    }
+
+    /**
+     * Pembeli melihat penjual sebagai identitas toko, bukan nama user/staf yang
+     * sebenarnya. Badge membedakan Admin dan Staf Penjual.
+     *
+     * @return array{sender_name: string, sender_badge: string|null}
+     */
+    private function customerSenderIdentity(ChatMessage $msg): array
+    {
+        return match ($msg->sender_type) {
+            'admin' => [
+                'sender_name' => $this->storeSenderName(),
+                'sender_badge' => 'Admin',
+            ],
+            'staff' => [
+                'sender_name' => $this->storeSenderName(),
+                'sender_badge' => 'Staf Penjual',
+            ],
+            'system' => [
+                'sender_name' => 'Sistem',
+                'sender_badge' => 'Sistem',
+            ],
+            default => [
+                'sender_name' => $msg->sender_name,
+                'sender_badge' => null,
+            ],
+        };
+    }
+
+    private function storeSenderName(): string
+    {
+        return $this->cachedStoreSenderName ??= StoreSetting::current()?->store_name ?: 'Toko Kue Nak Mbarep';
+    }
+
+    /**
+     * @param  array<int, string>  $senderTypes
+     * @return array<int, int>
+     */
+    private function readMessageIds(ChatThread $thread, array $senderTypes): array
+    {
+        return $thread->messages()
+            ->whereIn('sender_type', $senderTypes)
+            ->where('is_read', true)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 
     /**

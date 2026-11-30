@@ -123,6 +123,8 @@ class AdminChatController extends Controller
         }
 
         $lastId = (int) $request->query('last_id', 0);
+        $latestMessageId = (int) ($thread->messages()->max('id') ?? 0);
+        $messageCount = $thread->messages()->count();
 
         $messagesQuery = $thread->messages()->with('sender')->orderBy('id', 'asc');
         if ($lastId > 0) {
@@ -143,7 +145,8 @@ class AdminChatController extends Controller
 
         $thread->load('order');
 
-        return response()->json([
+        $panel = $request->user()?->isStaff() ? 'staff' : 'admin';
+        $payload = [
             'thread_id' => $thread->id,
             'customer_name' => $thread->customer_name,
             'customer_phone' => $thread->customer_phone,
@@ -151,7 +154,22 @@ class AdminChatController extends Controller
             'order_status' => $thread->order?->status?->value,
             'order_status_label' => $thread->order?->status?->label(),
             'messages' => $messages->map(fn (ChatMessage $msg) => $this->formatAdminMessage($request, $msg)),
-        ]);
+            'read_message_ids' => $this->readMessageIds($thread, ['admin', 'staff']),
+            'latest_message_id' => $latestMessageId,
+            'message_count' => $messageCount,
+        ];
+
+        // Potongan kotak pesan dikirim hanya saat ada pesan baru agar inbox
+        // Admin/Staf cukup mengganti daftar pesan aktif tanpa reload halaman.
+        if ($messages->isNotEmpty()) {
+            $thread->load(['messages' => fn ($query) => $query->with('sender')->orderBy('id')]);
+            $payload['messages_html'] = view('admin.chat.messages', [
+                'activeThread' => $thread,
+                'panel' => $panel,
+            ])->render();
+        }
+
+        return response()->json($payload);
     }
 
     /**
@@ -216,9 +234,7 @@ class AdminChatController extends Controller
                 'id' => $chatMessage->id,
                 'sender_type' => $chatMessage->sender_type,
                 'sender_name' => $chatMessage->sender_name,
-                'sender_badge' => $chatMessage->sender_type === 'admin'
-                    ? 'Admin'
-                    : 'Staf - '.$chatMessage->sender_name,
+                'sender_badge' => $chatMessage->sender_type === 'admin' ? 'Admin' : 'Staf',
                 'message' => $chatMessage->message,
                 'attachment_url' => $chatMessage->attachment_path
                     ? route($user->isStaff() ? 'staff.chat.attachment' : 'admin.chat.attachment', $chatMessage, false)
@@ -350,7 +366,7 @@ class AdminChatController extends Controller
             'sender_name' => $msg->sender_name,
             'sender_badge' => match ($msg->sender_type) {
                 'admin' => 'Admin',
-                'staff' => 'Staf - '.$msg->sender_name,
+                'staff' => 'Staf',
                 'system' => 'Sistem',
                 default => null,
             },
@@ -364,6 +380,20 @@ class AdminChatController extends Controller
             'is_system' => $msg->sender_type === 'system',
             'is_read' => (bool) $msg->is_read,
         ];
+    }
+
+    /**
+     * @param  array<int, string>  $senderTypes
+     * @return array<int, int>
+     */
+    private function readMessageIds(ChatThread $thread, array $senderTypes): array
+    {
+        return $thread->messages()
+            ->whereIn('sender_type', $senderTypes)
+            ->where('is_read', true)
+            ->pluck('id')
+            ->map(fn ($id) => (int) $id)
+            ->all();
     }
 
     private function chatActionError(Request $request, ChatThread $thread, string $message, int $status = 422): JsonResponse|RedirectResponse
