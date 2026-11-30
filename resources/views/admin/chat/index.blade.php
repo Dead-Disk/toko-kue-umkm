@@ -145,7 +145,7 @@
                                 </span>
                                 @if ($activeOrder->expires_at && $activeOrder->isCustomActive())
                                     <span class="text-[11px] text-amber-700 min-w-0 wrap-anywhere">
-                                        &bull; Batas: {{ $activeOrder->expires_at->format('d M Y H:i') }}
+                                        &bull; Batas: {{ $activeOrder->expires_at->format('d M Y H:i') }} WIB
                                     </span>
                                 @endif
                             </div>
