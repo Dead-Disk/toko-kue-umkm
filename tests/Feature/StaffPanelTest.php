@@ -47,6 +47,64 @@ class StaffPanelTest extends TestCase
         $response->assertDontSee(route('admin.pesanan.index'), false);
     }
 
+    public function test_staff_dashboard_uses_admin_mobile_layout_pattern(): void
+    {
+        $staff = User::factory()->staff()->create();
+
+        $response = $this->actingAs($staff)->get(route('staff.dashboard'));
+
+        $response->assertOk();
+        $response->assertSee('grid grid-cols-2 xl:grid-cols-4 gap-2.5 sm:gap-4 mb-7', false);
+        $response->assertSee('sm:hidden shrink-0 flex items-center justify-end', false);
+        $response->assertSee('bg-white rounded-2xl p-4 sm:p-5 shadow-xs border border-stone-200/60 w-full max-w-full min-w-0 lg:hidden', false);
+        $response->assertSee('lg:hidden w-full max-w-full min-w-0', false);
+    }
+
+    public function test_staff_dashboard_keeps_desktop_layout_variants(): void
+    {
+        $staff = User::factory()->staff()->create();
+
+        $response = $this->actingAs($staff)->get(route('staff.dashboard'));
+
+        $response->assertOk();
+        $response->assertSee('text-xl sm:text-3xl font-extrabold text-[#5A121A] leading-tight mb-2', false);
+        $response->assertSee('hidden sm:flex sm:w-48 lg:w-52 justify-center', false);
+        $response->assertSee('bg-white rounded-2xl p-5 shadow-xs border border-stone-200/60 w-full max-w-full min-w-0 hidden lg:block', false);
+        $response->assertSee('hidden lg:block w-full max-w-full min-w-0', false);
+    }
+
+    public function test_staff_order_page_uses_admin_mobile_layout_pattern(): void
+    {
+        $staff = User::factory()->staff()->create();
+
+        $response = $this->actingAs($staff)->get(route('staff.pesanan.index'));
+
+        $response->assertOk();
+        $response->assertSee('grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4 mb-6', false);
+        $response->assertSee('p-3 sm:p-5 shadow-xs border border-stone-200/60 hover:shadow-md transition-shadow min-w-0 flex flex-col justify-between', false);
+        $response->assertSee('hidden sm:flex flex-wrap items-center gap-1.5 min-w-0', false);
+        $response->assertSee('text-xs font-semibold text-stone-500 sm:hidden', false);
+        $response->assertSee('flex items-center gap-2 w-full lg:w-auto min-w-0', false);
+        $response->assertSee('flex-1 lg:flex-initial inline-flex items-center justify-center gap-1.5', false);
+    }
+
+    public function test_staff_category_page_uses_admin_compact_mobile_summary_cards(): void
+    {
+        $staff = User::factory()->staff()->create();
+
+        $response = $this->actingAs($staff)->get(route('staff.kategori.index'));
+
+        $response->assertOk();
+        $response->assertSee('grid grid-cols-2 gap-2.5 sm:gap-4 mb-6', false);
+        $response->assertSee('p-3 sm:p-5 shadow-xs border border-stone-200/60 min-w-0 flex flex-col justify-between', false);
+        $response->assertSee('flex items-center gap-2 sm:gap-3.5 min-w-0', false);
+        $response->assertSee('w-8 h-8 sm:w-11 sm:h-11 rounded-xl sm:rounded-2xl', false);
+        $response->assertSee('text-[11px] sm:text-xs text-stone-500 font-medium truncate leading-tight', false);
+        $response->assertSee('text-lg sm:text-2xl font-bold text-stone-900 leading-tight truncate', false);
+        $response->assertSee('w-full sm:w-auto justify-center self-start', false);
+        $response->assertSee('grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4', false);
+    }
+
     public function test_staff_sidebar_hides_admin_only_menus(): void
     {
         $staff = User::factory()->staff()->create();

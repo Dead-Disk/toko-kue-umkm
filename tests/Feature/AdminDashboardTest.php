@@ -64,4 +64,55 @@ class AdminDashboardTest extends TestCase
         $response->assertOk();
         $response->assertSee('Selamat datang, Siti Staff');
     }
+
+    public function test_admin_mobile_drawer_uses_shared_navigation_on_operational_pages(): void
+    {
+        $admin = User::factory()->create([
+            'name' => 'Budi Santoso',
+            'role' => 'admin',
+        ]);
+
+        foreach ([route('admin.dashboard'), route('admin.pesanan.index'), route('admin.produk.index')] as $url) {
+            $response = $this->actingAs($admin)->get($url);
+
+            $response->assertOk();
+            $response->assertSee('id="mobileSidebarDrawer"', false);
+            $response->assertSee('Chat Pembeli');
+            $response->assertSee('Kelola User');
+            $response->assertSee('Kasir');
+            $response->assertSee('Laporan');
+            $response->assertSee('Profil →', false);
+            $response->assertSee('Lihat Web Toko ↗', false);
+            $response->assertDontSee('Laporan &amp; Kasir', false);
+            $response->assertDontSee('>Pelanggan</span>', false);
+        }
+    }
+
+    public function test_admin_mobile_drawer_hides_admin_only_links_from_staff(): void
+    {
+        $staffWithChat = User::factory()->staff()->create([
+            'name' => 'Siti Staff',
+            'can_chat' => true,
+        ]);
+
+        $response = $this->actingAs($staffWithChat)->get(route('admin.pesanan.index'));
+
+        $response->assertOk();
+        $response->assertSee('Chat Pembeli');
+        $response->assertSee('Kasir');
+        $response->assertDontSee('Kelola User');
+        $response->assertDontSee('Laporan');
+        $response->assertDontSee('Pengaturan');
+        $response->assertSee('Profil →', false);
+
+        $staffWithoutChat = User::factory()->staff()->create([
+            'name' => 'Dewi Staff',
+            'can_chat' => false,
+        ]);
+
+        $this->actingAs($staffWithoutChat)
+            ->get(route('admin.pesanan.index'))
+            ->assertOk()
+            ->assertDontSee('Chat Pembeli');
+    }
 }

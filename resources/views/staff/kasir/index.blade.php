@@ -108,7 +108,7 @@
     @endif
 
     {{-- Main Layout Grid --}}
-    <div class="no-print grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <div class="no-print grid grid-cols-1 lg:grid-cols-12 gap-5 sm:gap-6 items-start w-full max-w-full min-w-0">
 
         {{-- Form Transaksi Kasir (Main Container Card) --}}
         <section class="lg:col-span-7 bg-white rounded-2xl shadow-md border border-stone-200/70 p-5 sm:p-6 space-y-5">
