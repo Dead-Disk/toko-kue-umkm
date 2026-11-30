@@ -15,7 +15,6 @@ use App\Services\CustomOrderChatService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
@@ -166,9 +165,6 @@ class OrderController extends Controller
 
         $proofValidator = Validator::make($request->all(), [
             'bukti_pembayaran' => $this->paymentProofRules($metode !== MetodePembayaran::Cash),
-            'chat_pin' => ['nullable', 'digits:6'],
-        ], [
-            'chat_pin.digits' => 'PIN rahasia chat harus berupa tepat 6 digit angka.',
         ]);
 
         // Halaman review tidak punya route GET, jadi kegagalan validasi diarahkan
@@ -185,14 +181,8 @@ class OrderController extends Controller
             ? null
             : $request->file('bukti_pembayaran')?->store('bukti_pembayaran');
 
-        $chatPin = $request->input('chat_pin') ?? session('customer_chat_pin');
-
-        $chatPinHash = filled($chatPin)
-            ? Hash::make((string) $chatPin)
-            : null;
-
         try {
-            $order = DB::transaction(function () use ($draft, $buktiPembayaran, $chatPinHash): Order {
+            $order = DB::transaction(function () use ($draft, $buktiPembayaran): Order {
                 $product = Product::query()->lockForUpdate()->findOrFail($draft['product_id']);
 
                 if ($product->stok < $draft['jumlah']) {
@@ -216,7 +206,6 @@ class OrderController extends Controller
                     'tipe_pesanan' => TipePesanan::Reguler,
                     'nama_pemesan' => $draft['nama_pemesan'],
                     'nomor_wa' => $draft['nomor_wa'],
-                    'chat_pin' => $chatPinHash,
                     'alamat_lengkap' => $draft['alamat_lengkap'],
                     'opsi_pengiriman' => $draft['opsi_pengiriman'],
                     'tanggal_ambil' => $draft['tanggal_ambil'] ?? null,
@@ -265,7 +254,6 @@ class OrderController extends Controller
             'nama_pemesan' => ['required', 'string', 'max:255'],
             'alamat_lengkap' => ['required', 'string', 'max:1000'],
             'nomor_wa' => ['required', 'string', 'max:20'],
-            'chat_pin' => ['nullable', 'digits:6'],
             'opsi_pengiriman' => ['required', Rule::enum(OpsiPengiriman::class)],
             'tanggal_ambil' => ['required', 'date', 'after_or_equal:today'],
             'metode_pembayaran' => ['required', Rule::enum(MetodePembayaran::class)],
@@ -273,11 +261,7 @@ class OrderController extends Controller
             'bukti_pembayaran' => $this->paymentProofRules(
                 $request->input('metode_pembayaran') !== MetodePembayaran::Cash->value
             ),
-        ], [
-            'chat_pin.digits' => 'PIN rahasia chat harus berupa tepat 6 digit angka.',
         ]);
-
-        $data['chat_pin'] ??= session('customer_chat_pin');
 
         if ($this->chatService->isSellerPhone($data['nomor_wa'])) {
             return redirect()
@@ -343,7 +327,6 @@ class OrderController extends Controller
                     'tipe_pesanan' => TipePesanan::Reguler,
                     'nama_pemesan' => $data['nama_pemesan'],
                     'nomor_wa' => $data['nomor_wa'],
-                    'chat_pin' => filled($data['chat_pin'] ?? null) ? Hash::make($data['chat_pin']) : null,
                     'alamat_lengkap' => $data['alamat_lengkap'],
                     'opsi_pengiriman' => $data['opsi_pengiriman'],
                     'tanggal_ambil' => $data['tanggal_ambil'],
@@ -420,6 +403,17 @@ class OrderController extends Controller
         $order = Order::with(['items.product'])
             ->where('kode_pesanan', $kode_pesanan)
             ->firstOrFail();
+
+        // Pesanan kue reguler tidak boleh memiliki ruang chat. Jangan buat
+        // thread baru dan jangan otomatis memberi akses chat pada halaman sukses.
+        if (! $order->hasChatRoom()) {
+            session()->forget('customer_just_created_order');
+
+            return view('customer.pesanan.sukses', [
+                'order' => $order,
+                'whatsappUrl' => $order->whatsappUrl(StoreSetting::current()->store_phone),
+            ]);
+        }
 
         // Otomatis verifikasi sesi chat pesanan ini agar pembeli bisa langsung chat tanpa memasukkan kode lagi
         $normalizedPhone = ChatThread::normalizePhone($order->nomor_wa);

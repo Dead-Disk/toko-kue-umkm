@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\BentukKue;
 use App\Enums\MetodePembayaran;
 use App\Enums\OpsiPengiriman;
+use App\Enums\TipePesanan;
 use App\Models\CakeOption;
 use App\Models\Category;
 use App\Models\ChatMessage;
@@ -103,7 +104,7 @@ class ChatSystemTest extends TestCase
 
     public function test_customer_can_verify_and_access_order_chat_with_matching_credentials(): void
     {
-        $order = Order::factory()->create([
+        $order = Order::factory()->custom()->create([
             'kode_pesanan' => 'ORD-20261126-3333',
             'nomor_wa' => '0812-3456-7890',
             'nama_pemesan' => 'Ahmad Pembeli',
@@ -179,9 +180,9 @@ class ChatSystemTest extends TestCase
             ->assertSee('Halo, mau tanya rasa kue yang ready?');
     }
 
-    public function test_order_success_page_automatically_verifies_chat_session(): void
+    public function test_order_success_page_automatically_verifies_chat_session_for_custom_order(): void
     {
-        $order = Order::factory()->create([
+        $order = Order::factory()->custom()->create([
             'kode_pesanan' => 'ORD-20261126-8888',
             'nomor_wa' => '0812-9876-5432',
             'nama_pemesan' => 'Citra',
@@ -200,6 +201,29 @@ class ChatSystemTest extends TestCase
             ->assertOk()
             ->assertSee('Terverifikasi Pesanan:')
             ->assertSee('ORD-20261126-8888');
+    }
+
+    public function test_regular_order_success_page_has_no_chat_thread_or_session(): void
+    {
+        $order = Order::factory()->create([
+            'tipe_pesanan' => TipePesanan::Reguler,
+            'kode_pesanan' => 'ORD-20261126-7778',
+            'nomor_wa' => '0812-1111-2222',
+            'nama_pemesan' => 'Rina Reguler',
+        ]);
+
+        $this->get(route('customer.pesanan.sukses', $order->kode_pesanan))
+            ->assertOk()
+            ->assertDontSee('Chat Penjual Mengenai Custom Cake Ini');
+
+        $this->assertNull(session('customer_verified_order'));
+        $this->assertNull(session('customer_active_thread_id'));
+        $this->assertDatabaseMissing('chat_threads', [
+            'order_code' => $order->kode_pesanan,
+        ]);
+
+        $this->get(route('customer.chat.order', $order->kode_pesanan))
+            ->assertNotFound();
     }
 
     public function test_customer_can_send_message_in_verified_session(): void
@@ -517,11 +541,17 @@ class ChatSystemTest extends TestCase
             'can_chat' => true,
         ]);
 
+        $order = Order::factory()->custom()->create([
+            'kode_pesanan' => 'ORD-1234',
+            'nama_pemesan' => 'Dewi',
+            'nomor_wa' => '0812349999',
+        ]);
+
         $thread = ChatThread::create([
             'customer_name' => 'Dewi',
             'customer_phone' => '6281234999',
             'thread_type' => 'order',
-            'order_code' => 'ORD-1234',
+            'order_code' => $order->kode_pesanan,
             'unread_admin_count' => 1,
         ]);
 
@@ -731,7 +761,7 @@ class ChatSystemTest extends TestCase
 
         $response->assertOk();
         // Wajib menampilkan form verifikasi Nomor HP + Kode Pesanan, bukan langsung isi obrolan
-        $response->assertSee('Verifikasi Riwayat Pesanan');
+        $response->assertSee('Verifikasi Pesanan Custom');
         $response->assertSee('Kode Pesanan');
         $response->assertSee('Nomor WhatsApp Pemesan');
         $response->assertDontSee('ORD-OLD-999');
@@ -880,7 +910,7 @@ class ChatSystemTest extends TestCase
 
     public function test_verify_order_start_inquiry_and_poll_return_token_and_secret_url_in_json(): void
     {
-        $order = Order::factory()->create([
+        $order = Order::factory()->custom()->create([
             'kode_pesanan' => 'ORD-20261127-9999',
             'nomor_wa' => '081234567890',
             'nama_pemesan' => 'Dina',
@@ -899,7 +929,7 @@ class ChatSystemTest extends TestCase
 
         $inquiryResponse = $this->postJson(route('customer.chat.inquiry'), [
             'customer_name' => 'Dina Tanya',
-            'customer_phone' => '081234567890',
+            'customer_phone' => '081255556666',
             'message' => 'Halo admin',
         ]);
 
@@ -1013,14 +1043,14 @@ class ChatSystemTest extends TestCase
             ->assertSee('Dibaca');
     }
 
-    public function test_checkout_saves_hashed_chat_pin_and_allows_order_chat_verification(): void
+    public function test_regular_checkout_does_not_create_chat_pin_or_chat_thread(): void
     {
         $product = Product::factory()->create([
             'stok' => 10,
             'harga' => 50000,
         ]);
 
-        // 1. Pembeli mengisi form review pesanan tanpa PIN; halaman review memuat popup pembuatan PIN
+        // 1. Halaman review pesanan reguler tidak lagi memuat popup pembuatan PIN chat.
         $this->post(route('customer.pesanan.review'), [
             'product_id' => $product->id,
             'nama_pemesan' => 'Siti Checkout',
@@ -1029,25 +1059,91 @@ class ChatSystemTest extends TestCase
             'jumlah' => 1,
             'opsi_pengiriman' => OpsiPengiriman::AmbilSendiri->value,
             'metode_pembayaran' => MetodePembayaran::Cash->value,
-        ])->assertOk()->assertSee('chatPinModal');
+        ])->assertOk()->assertDontSee('chatPinModal');
 
-        // 2. Pembeli konfirmasi checkout beserta PIN 6 digit dari popup (246810)
+        // 2. Checkout tetap berjalan meski request mengirim chat_pin; PIN diabaikan.
         $this->post(route('customer.pesanan.checkout'), [
             'chat_pin' => '246810',
         ])->assertRedirect();
 
         $order = Order::where('nama_pemesan', 'Siti Checkout')->firstOrFail();
-        $this->assertNotNull($order->chat_pin);
-        $this->assertNotSame('246810', $order->chat_pin);
-        $this->assertTrue($order->verifyChatPin('246810'));
-        $this->assertFalse($order->verifyChatPin('000000'));
 
-        // 3. Verifikasi chat pesanan menggunakan PIN 246810 berhasil
+        $this->assertSame(TipePesanan::Reguler, $order->tipe_pesanan);
+        $this->assertNull($order->chat_pin);
+        $this->assertDatabaseMissing('chat_threads', [
+            'order_code' => $order->kode_pesanan,
+        ]);
+
+        // 3. Verifikasi chat untuk pesanan reguler ditolak.
         $this->postJson(route('customer.chat.verify-order'), [
             'customer_phone' => '081234567890',
             'order_code' => $order->kode_pesanan,
             'chat_pin' => '246810',
-        ])->assertOk()->assertJsonPath('success', true);
+        ])->assertForbidden();
+    }
+
+    public function test_single_order_checkout_ignores_stored_pin_for_regular_order(): void
+    {
+        $product = Product::factory()->create([
+            'stok' => 10,
+            'harga' => 50000,
+        ]);
+
+        $this->post(route('customer.pesanan.review'), [
+            'product_id' => $product->id,
+            'nama_pemesan' => 'Siti Checkout',
+            'alamat_lengkap' => 'Jl. Melati No. 5',
+            'nomor_wa' => '081234567890',
+            'jumlah' => 1,
+            'opsi_pengiriman' => OpsiPengiriman::AmbilSendiri->value,
+            'metode_pembayaran' => MetodePembayaran::Cash->value,
+        ])->assertOk();
+
+        $this->postJson(route('customer.chat.pin.store'), ['chat_pin' => '246810'])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->post(route('customer.pesanan.checkout'))->assertRedirect();
+
+        $order = Order::where('nama_pemesan', 'Siti Checkout')->firstOrFail();
+
+        $this->assertNull($order->chat_pin);
+        $this->assertDatabaseMissing('chat_threads', [
+            'order_code' => $order->kode_pesanan,
+        ]);
+        $this->assertNull(session('customer_chat_pin'));
+    }
+
+    public function test_cart_checkout_does_not_attach_chat_pin_for_regular_order(): void
+    {
+        $product = Product::factory()->create([
+            'stok' => 10,
+            'harga' => 50000,
+        ]);
+
+        $this->post(route('cart.add', $product));
+
+        $this->postJson(route('customer.chat.pin.store'), ['chat_pin' => '864202'])
+            ->assertOk()
+            ->assertJsonPath('success', true);
+
+        $this->post(route('customer.pesanan.checkout'), [
+            'checkout_mode' => 'cart',
+            'nama_pemesan' => 'Budi Cart',
+            'alamat_lengkap' => 'Jl. Merdeka No. 1',
+            'nomor_wa' => '08123456789',
+            'opsi_pengiriman' => OpsiPengiriman::KurirToko->value,
+            'tanggal_ambil' => now()->toDateString(),
+            'metode_pembayaran' => MetodePembayaran::Cash->value,
+        ])->assertRedirect();
+
+        $order = Order::where('nama_pemesan', 'Budi Cart')->firstOrFail();
+
+        $this->assertNull($order->chat_pin);
+        $this->assertDatabaseMissing('chat_threads', [
+            'order_code' => $order->kode_pesanan,
+        ]);
+        $this->assertNull(session('customer_chat_pin'));
     }
 
     public function test_confirmed_pin_is_reused_after_the_review_page_is_reopened(): void
@@ -1099,64 +1195,6 @@ class ChatSystemTest extends TestCase
 
         $this->assertTrue($order->verifyChatPin('135790'));
         $this->assertFalse($order->verifyChatPin('000000'));
-        $this->assertNull(session('customer_chat_pin'));
-    }
-
-    public function test_single_order_checkout_falls_back_to_the_pin_saved_in_session(): void
-    {
-        $product = Product::factory()->create([
-            'stok' => 10,
-            'harga' => 50000,
-        ]);
-
-        $this->post(route('customer.pesanan.review'), [
-            'product_id' => $product->id,
-            'nama_pemesan' => 'Siti Checkout',
-            'alamat_lengkap' => 'Jl. Melati No. 5',
-            'nomor_wa' => '081234567890',
-            'jumlah' => 1,
-            'opsi_pengiriman' => OpsiPengiriman::AmbilSendiri->value,
-            'metode_pembayaran' => MetodePembayaran::Cash->value,
-        ])->assertOk();
-
-        $this->postJson(route('customer.chat.pin.store'), ['chat_pin' => '246810'])
-            ->assertOk()
-            ->assertJsonPath('success', true);
-
-        $this->post(route('customer.pesanan.checkout'))->assertRedirect();
-
-        $order = Order::where('nama_pemesan', 'Siti Checkout')->firstOrFail();
-
-        $this->assertTrue($order->verifyChatPin('246810'));
-        $this->assertNull(session('customer_chat_pin'));
-    }
-
-    public function test_cart_checkout_falls_back_to_the_pin_saved_in_session(): void
-    {
-        $product = Product::factory()->create([
-            'stok' => 10,
-            'harga' => 50000,
-        ]);
-
-        $this->post(route('cart.add', $product));
-
-        $this->postJson(route('customer.chat.pin.store'), ['chat_pin' => '864202'])
-            ->assertOk()
-            ->assertJsonPath('success', true);
-
-        $this->post(route('customer.pesanan.checkout'), [
-            'checkout_mode' => 'cart',
-            'nama_pemesan' => 'Budi Cart',
-            'alamat_lengkap' => 'Jl. Merdeka No. 1',
-            'nomor_wa' => '08123456789',
-            'opsi_pengiriman' => OpsiPengiriman::KurirToko->value,
-            'tanggal_ambil' => now()->toDateString(),
-            'metode_pembayaran' => MetodePembayaran::Cash->value,
-        ])->assertRedirect();
-
-        $order = Order::where('nama_pemesan', 'Budi Cart')->firstOrFail();
-
-        $this->assertTrue($order->verifyChatPin('864202'));
         $this->assertNull(session('customer_chat_pin'));
     }
 

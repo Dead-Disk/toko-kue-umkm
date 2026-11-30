@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -169,5 +170,38 @@ class ChatThread extends Model
     public function order(): BelongsTo
     {
         return $this->belongsTo(Order::class, 'order_code', 'kode_pesanan');
+    }
+
+    /**
+     * Apakah thread ini boleh muncul di inbox chat penjual.
+     *
+     * Thread inquiry (pra-order) tetap boleh tampil. Thread pesanan hanya
+     * boleh tampil jika pesanannya adalah pesanan custom / memiliki item custom.
+     * Thread lama yang menempel pada pesanan reguler diabaikan.
+     */
+    public function isInboxEligible(): bool
+    {
+        if ($this->thread_type !== 'order') {
+            return true;
+        }
+
+        if (blank($this->order_code)) {
+            return false;
+        }
+
+        return $this->order?->hasChatRoom() ?? false;
+    }
+
+    /**
+     * Scope inbox chat penjual: inquiry + thread pesanan custom saja.
+     *
+     * @param  Builder<ChatThread>  $query
+     */
+    public function scopeInboxEligible(Builder $query): void
+    {
+        $query->where(function (Builder $query): void {
+            $query->where('thread_type', '!=', 'order')
+                ->orWhereHas('order', fn (Builder $order): Builder => $order->withChatRoom());
+        });
     }
 }

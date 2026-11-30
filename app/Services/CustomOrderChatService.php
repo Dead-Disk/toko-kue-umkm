@@ -302,7 +302,9 @@ class CustomOrderChatService
                 'cancel_reason' => null,
             ]);
 
-            $targetThread = $thread ?? ChatThread::where('order_code', $lockedOrder->kode_pesanan)->first();
+            $targetThread = $lockedOrder->hasChatRoom()
+                ? ($thread ?? ChatThread::where('order_code', $lockedOrder->kode_pesanan)->first())
+                : null;
             if ($targetThread) {
                 $targetThread->update([
                     'status' => 'approved',
@@ -349,7 +351,9 @@ class CustomOrderChatService
                 });
             }
 
-            $targetThread = $thread ?? ChatThread::where('order_code', $lockedOrder->kode_pesanan)->first();
+            $targetThread = $lockedOrder->hasChatRoom()
+                ? ($thread ?? ChatThread::where('order_code', $lockedOrder->kode_pesanan)->first())
+                : null;
             if ($targetThread) {
                 $targetThread->update([
                     'status' => 'cancelled',
@@ -419,7 +423,7 @@ class CustomOrderChatService
 
         $order = Order::where('kode_pesanan', $trimmedCode)->first()
             ?? Order::whereRaw('LOWER(kode_pesanan) = ?', [strtolower($trimmedCode)])->first();
-        if (! $order) {
+        if (! $order || ! $order->hasChatRoom()) {
             return false;
         }
 

@@ -28,6 +28,9 @@ class EnsureCustomerChatAccess
             $order = Order::where('kode_pesanan', $trimmedCode)->first()
                 ?? Order::whereRaw('LOWER(kode_pesanan) = ?', [strtolower($trimmedCode)])->first();
 
+            // Pesanan reguler tidak memiliki ruang chat sama sekali.
+            abort_if($order !== null && ! $order->hasChatRoom(), 404);
+
             if (! $order || ! $this->chatService->hasVerifiedOrderAccess($order->kode_pesanan)) {
                 $targetCode = $order?->kode_pesanan ?? strtoupper($trimmedCode);
                 session(['customer_chat_intended_order' => $targetCode]);
@@ -74,6 +77,19 @@ class EnsureCustomerChatAccess
         }
 
         if ($thread->thread_type === 'order' && filled($thread->order_code)) {
+            $order = Order::where('kode_pesanan', $thread->order_code)->first();
+
+            if ($order === null || ! $order->hasChatRoom()) {
+                $orderCode = $thread->order_code;
+                $this->chatService->forgetCustomerChatSession();
+
+                return $this->denyAccess(
+                    $request,
+                    $orderCode,
+                    'Ruang chat hanya tersedia untuk pesanan custom cake. Pesanan kue reguler tidak memiliki ruang chat.'
+                );
+            }
+
             if (! $this->chatService->hasVerifiedOrderAccess($thread->order_code)) {
                 $orderCode = $thread->order_code;
                 $this->chatService->forgetCustomerChatSession();
@@ -85,11 +101,13 @@ class EnsureCustomerChatAccess
         return $next($request);
     }
 
-    private function denyAccess(Request $request, ?string $orderCode = null): Response
+    private function denyAccess(Request $request, ?string $orderCode = null, ?string $message = null): Response
     {
+        $message ??= 'Sesi chat belum terverifikasi atau telah berakhir.';
+
         if ($request->expectsJson() || $request->is('customer/chat/send') || $request->is('customer/chat/poll') || $request->is('customer/chat/items')) {
             return response()->json([
-                'error' => 'Sesi chat belum terverifikasi atau telah berakhir.',
+                'error' => $message,
                 'redirect_url' => route('customer.chat.index', array_filter([
                     'mode' => $orderCode ? 'order' : null,
                     'order' => $orderCode,
@@ -103,7 +121,7 @@ class EnsureCustomerChatAccess
                 'order' => $orderCode,
             ]))
             ->withErrors([
-                'verification' => 'Sesi chat belum terverifikasi atau telah berakhir. Silakan verifikasi ulang.',
+                'verification' => $message,
             ]);
     }
 }

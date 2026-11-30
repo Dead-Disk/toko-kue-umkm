@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Enums\StatusPesanan;
-use App\Enums\TipePesanan;
 use App\Models\ActivityLog;
 use App\Models\ChatMessage;
 use App\Models\ChatThread;
@@ -29,6 +28,7 @@ class AdminChatController extends Controller
         $this->chatService->expireStaleCustomOrders();
 
         $threads = ChatThread::query()
+            ->inboxEligible()
             ->with(['latestMessage', 'order'])
             ->orderByDesc('last_message_at')
             ->get();
@@ -40,7 +40,9 @@ class AdminChatController extends Controller
         ];
 
         if ($request->filled('thread_id')) {
-            $activeThread = ChatThread::with($activeThreadRelations)->find($request->input('thread_id'));
+            $activeThread = ChatThread::with($activeThreadRelations)
+                ->inboxEligible()
+                ->find($request->input('thread_id'));
         } elseif ($threads->isNotEmpty()) {
             $activeThread = ChatThread::with($activeThreadRelations)->find($threads->first()->id);
         }
@@ -60,7 +62,7 @@ class AdminChatController extends Controller
             $activeThread->update(['unread_admin_count' => 0]);
         }
 
-        $totalUnread = ChatThread::sum('unread_admin_count');
+        $totalUnread = ChatThread::query()->inboxEligible()->sum('unread_admin_count');
 
         return view('admin.chat.index', [
             'threads' => $threads,
@@ -79,11 +81,12 @@ class AdminChatController extends Controller
         $this->chatService->expireStaleCustomOrders();
 
         $threads = ChatThread::query()
+            ->inboxEligible()
             ->with(['latestMessage', 'order'])
             ->orderByDesc('last_message_at')
             ->get();
 
-        $totalUnread = ChatThread::sum('unread_admin_count');
+        $totalUnread = ChatThread::query()->inboxEligible()->sum('unread_admin_count');
 
         return response()->json([
             'total_unread' => (int) $totalUnread,
@@ -106,6 +109,12 @@ class AdminChatController extends Controller
      */
     public function pollMessages(Request $request, ChatThread $thread): JsonResponse
     {
+        if (! $thread->isInboxEligible()) {
+            return response()->json([
+                'error' => 'Ruang chat hanya tersedia untuk pesanan custom cake. Pesanan kue reguler tidak memiliki ruang chat.',
+            ], 403);
+        }
+
         if ($thread->order_code) {
             $order = Order::where('kode_pesanan', $thread->order_code)->first();
             if ($order) {
@@ -150,6 +159,12 @@ class AdminChatController extends Controller
      */
     public function reply(Request $request, ChatThread $thread): JsonResponse
     {
+        if (! $thread->isInboxEligible()) {
+            return response()->json([
+                'error' => 'Ruang chat hanya tersedia untuk pesanan custom cake. Pesanan kue reguler tidak memiliki ruang chat.',
+            ], 403);
+        }
+
         $order = null;
         if ($thread->order_code) {
             $order = Order::where('kode_pesanan', $thread->order_code)->first();
@@ -226,8 +241,8 @@ class AdminChatController extends Controller
             ? Order::where('kode_pesanan', $thread->order_code)->first()
             : null;
 
-        if (! $order || $order->tipe_pesanan !== TipePesanan::Custom) {
-            return $this->chatActionError($request, $thread, 'Hanya pesanan custom cake yang dapat di-ACC melalui ruang diskusi ini.');
+        if (! $order || ! $order->hasChatRoom()) {
+            return $this->chatActionError($request, $thread, 'Hanya pesanan custom cake yang dapat di-ACC melalui ruang diskusi ini.', 403);
         }
 
         $this->chatService->expireIfPastDue($order);
@@ -274,6 +289,15 @@ class AdminChatController extends Controller
             return $this->chatActionError($request, $thread, 'Thread ini tidak terhubung dengan pesanan.');
         }
 
+        if (! $order->hasChatRoom()) {
+            return $this->chatActionError(
+                $request,
+                $thread,
+                'Pembatalan melalui ruang chat hanya berlaku untuk pesanan custom cake. Pesanan kue reguler tidak memiliki ruang chat.',
+                403
+            );
+        }
+
         if (in_array($order->status, [StatusPesanan::Batal, StatusPesanan::Ditolak, StatusPesanan::Expired, StatusPesanan::Selesai], true)) {
             return $this->chatActionError($request, $thread, 'Pesanan sudah berstatus final dan tidak dapat dibatalkan.');
         }
@@ -304,6 +328,8 @@ class AdminChatController extends Controller
      */
     public function attachment(ChatMessage $chatMessage): BinaryFileResponse
     {
+        abort_unless($chatMessage->thread?->isInboxEligible() ?? false, 404);
+
         $path = $chatMessage->attachment_path;
         abort_if($path === null || ! Storage::disk('local')->exists($path), 404);
 
@@ -340,10 +366,10 @@ class AdminChatController extends Controller
         ];
     }
 
-    private function chatActionError(Request $request, ChatThread $thread, string $message): JsonResponse|RedirectResponse
+    private function chatActionError(Request $request, ChatThread $thread, string $message, int $status = 422): JsonResponse|RedirectResponse
     {
         if ($request->wantsJson()) {
-            return response()->json(['error' => $message], 422);
+            return response()->json(['error' => $message], $status);
         }
 
         return redirect()

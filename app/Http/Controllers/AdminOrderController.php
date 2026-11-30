@@ -114,14 +114,24 @@ class AdminOrderController extends PanelController
                 return $this->terimaPesanan($order);
             }
 
-            if ($statusBaru === StatusPesanan::Batal) {
+            if ($statusBaru === StatusPesanan::Batal && $order->hasChatRoom()) {
                 $this->chatService->cancelDiscussion($order);
 
                 return null;
             }
 
             $updatePayload = ['status' => $statusBaru];
-            if ($statusBaru === StatusPesanan::Ditolak) {
+
+            if ($statusBaru === StatusPesanan::Batal) {
+                // Pesanan reguler tidak memiliki ruang chat, jadi pembatalan
+                // diproses seperti perubahan status biasa + pengembalian stok.
+                if ($statusLama === StatusPesanan::Proses) {
+                    $this->kembalikanStok($order);
+                }
+
+                $updatePayload['cancelled_at'] = now();
+                $updatePayload['expires_at'] = null;
+            } elseif ($statusBaru === StatusPesanan::Ditolak) {
                 $updatePayload['cancelled_at'] = now();
                 $updatePayload['expires_at'] = null;
             } elseif ($statusBaru === StatusPesanan::Selesai) {
@@ -130,7 +140,7 @@ class AdminOrderController extends PanelController
 
             $order->update($updatePayload);
 
-            if ($thread = ChatThread::where('order_code', $order->kode_pesanan)->first()) {
+            if ($order->hasChatRoom() && ($thread = ChatThread::where('order_code', $order->kode_pesanan)->first())) {
                 $threadStatus = match ($statusBaru) {
                     StatusPesanan::Selesai => 'completed',
                     StatusPesanan::Ditolak => 'cancelled',

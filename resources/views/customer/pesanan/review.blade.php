@@ -236,7 +236,5 @@
             </p>
         </div>
     </main>
-
-    <x-chat-pin-modal form-id="singleOrderCheckoutForm" />
 </body>
 </html>
