@@ -764,6 +764,18 @@ class CustomerProductTest extends TestCase
         $response->assertDontSee('Rainbow Cake');
     }
 
+    public function test_catalog_search_treats_sql_injection_payload_as_search_text(): void
+    {
+        Product::factory()->create(['nama_kue' => 'Tart Pink']);
+        Product::factory()->create(['nama_kue' => 'Rainbow Cake']);
+
+        $response = $this->get(route('customer.produk.index', ['search' => "' OR 1=1 --"]));
+
+        $response->assertOk();
+        $response->assertDontSee('Tart Pink');
+        $response->assertDontSee('Rainbow Cake');
+    }
+
     public function test_catalog_can_be_filtered_by_category(): void
     {
         $catTart = Category::factory()->create(['nama_kategori' => 'Kue Tart']);
