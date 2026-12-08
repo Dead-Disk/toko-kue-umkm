@@ -265,7 +265,11 @@
                                        accept="image/*"
                                        multiple
                                        class="w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#6B0F1A]/10 file:text-[#6B0F1A] hover:file:bg-[#6B0F1A]/20 cursor-pointer border border-stone-200 rounded-xl p-2 bg-stone-50/30 focus:outline-none focus:border-[#6B0F1A]">
-                                <p class="text-[11px] text-stone-500 mt-1">Pilih maksimal dua foto. Jika mengunggah ulang, foto sebelumnya akan diganti.</p>
+                                <p class="text-[11px] text-stone-500 mt-1">
+    Pilih maksimal dua foto. Foto dapat dipilih satu per satu.
+</p>
+
+<div id="foto-referensi-preview" class="flex flex-wrap gap-3 mt-3"></div>
                                 @if (! empty($draft['foto_referensi']))
                                     <p class="text-[11px] text-emerald-600 mt-1.5 flex items-center gap-1 font-medium">
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -451,6 +455,60 @@
 
     <script>
         (() => {
+        // Mengatur upload maksimal 2 foto referensi
+const fotoInput = document.getElementById('foto_referensi');
+
+if (fotoInput) {
+    let daftarFoto = [];
+
+    // Area untuk menampilkan pratinjau foto
+    let areaPreview = document.getElementById('foto_referensi_preview');
+
+    if (!areaPreview) {
+        areaPreview = document.createElement('div');
+        areaPreview.id = 'foto_referensi_preview';
+        areaPreview.className = 'mt-3 flex flex-wrap gap-3';
+        fotoInput.insertAdjacentElement('afterend', areaPreview);
+    }
+
+    fotoInput.addEventListener('change', function () {
+        const fotoBaru = Array.from(this.files);
+        const sisaSlot = 2 - daftarFoto.length;
+
+        if (fotoBaru.length > sisaSlot) {
+            alert('Maksimal hanya 2 foto referensi.');
+        }
+
+        daftarFoto = daftarFoto.concat(fotoBaru.slice(0, sisaSlot));
+
+        const transfer = new DataTransfer();
+        daftarFoto.forEach(foto => transfer.items.add(foto));
+        fotoInput.files = transfer.files;
+
+        areaPreview.innerHTML = '';
+
+        daftarFoto.forEach((foto, index) => {
+            const wrapper = document.createElement('div');
+            wrapper.className = 'flex flex-col gap-1';
+
+            const label = document.createElement('span');
+            label.textContent = `Foto ${index + 1}`;
+            label.className = 'text-xs font-medium text-stone-700';
+
+            const gambar = document.createElement('img');
+            gambar.src = URL.createObjectURL(foto);
+            gambar.alt = `Foto referensi ${index + 1}`;
+            gambar.className = 'w-24 h-24 object-cover rounded-lg border';
+
+            wrapper.appendChild(label);
+            wrapper.appendChild(gambar);
+            areaPreview.appendChild(wrapper);
+        });
+
+        // Kosongkan pilihan sementara agar bisa memilih foto berikutnya
+        // tanpa menghapus foto yang sudah dipilih.
+    });
+}
             const baseProduct = document.getElementById('base_product_id');
             const categorySelect = document.getElementById('cake_category_id');
             const cakeOption = document.getElementById('cake_option_id');
