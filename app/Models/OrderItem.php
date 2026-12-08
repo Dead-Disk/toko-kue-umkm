@@ -17,6 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'deskripsi_custom',
     'foto_referensi',
     'foto_referensi_kedua',
+    'foto_referensi_tambahan',
     'ukuran_kue',
     'rasa_kue',
     'addons',
@@ -37,6 +38,7 @@ class OrderItem extends Model
             'jumlah' => 'integer',
             'subtotal' => 'integer',
             'addons' => 'array',
+            'foto_referensi_tambahan' => 'array',
         ];
     }
 

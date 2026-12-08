@@ -244,6 +244,73 @@ class CustomOrderChatRulesTest extends TestCase
         ]);
     }
 
+    public function test_customer_can_add_custom_item_with_five_reference_photos_inside_chat_room(): void
+    {
+        Storage::fake('local');
+
+        $option = $this->createCakeOption(150_000);
+        $baseProduct = Product::factory()->create(['harga' => 200_000, 'nama_kue' => 'Red Velvet']);
+        [$order] = $this->createCustomOrderWithThread('081234567890', '246810');
+
+        $this->post(route('customer.chat.verify-order'), [
+            'customer_phone' => '081234567890',
+            'order_code' => $order->kode_pesanan,
+            'chat_pin' => '246810',
+        ])->assertRedirect(route('customer.chat.index'));
+
+        $uploads = collect(range(1, 5))
+            ->map(fn (int $index): UploadedFile => UploadedFile::fake()->create("kue-{$index}.jpg", 100, 'image/jpeg'))
+            ->all();
+
+        $this->postJson(route('customer.chat.items.store'), [
+            'cake_option_id' => $option->id,
+            'base_product_id' => $baseProduct->id,
+            'jumlah' => 1,
+            'deskripsi_custom' => 'Kue dengan lima foto referensi',
+            'foto_referensi' => $uploads,
+        ])->assertCreated()->assertJsonPath('success', true);
+
+        $addedItem = $order->items()->latest('id')->firstOrFail();
+
+        $this->assertNotNull($addedItem->foto_referensi);
+        $this->assertNotNull($addedItem->foto_referensi_kedua);
+        $this->assertCount(3, $addedItem->foto_referensi_tambahan);
+
+        Storage::disk('local')->assertExists($addedItem->foto_referensi);
+        Storage::disk('local')->assertExists($addedItem->foto_referensi_kedua);
+
+        foreach ($addedItem->foto_referensi_tambahan as $additionalPhoto) {
+            Storage::disk('local')->assertExists($additionalPhoto);
+        }
+    }
+
+    public function test_adding_custom_item_rejects_more_than_five_reference_photos(): void
+    {
+        Storage::fake('local');
+
+        $option = $this->createCakeOption(150_000);
+        [$order] = $this->createCustomOrderWithThread('081234567890', '246810');
+
+        $this->post(route('customer.chat.verify-order'), [
+            'customer_phone' => '081234567890',
+            'order_code' => $order->kode_pesanan,
+            'chat_pin' => '246810',
+        ])->assertRedirect(route('customer.chat.index'));
+
+        $uploads = collect(range(1, 6))
+            ->map(fn (int $index): UploadedFile => UploadedFile::fake()->create("kue-{$index}.jpg", 100, 'image/jpeg'))
+            ->all();
+
+        $this->postJson(route('customer.chat.items.store'), [
+            'cake_option_id' => $option->id,
+            'jumlah' => 1,
+            'deskripsi_custom' => 'Kue dengan terlalu banyak foto',
+            'foto_referensi' => $uploads,
+        ])->assertUnprocessable()->assertJsonValidationErrors('foto_referensi');
+
+        $this->assertSame(1, $order->items()->count());
+    }
+
     public function test_adding_custom_item_is_blocked_without_session_or_when_order_is_already_acc_or_closed(): void
     {
         $option = $this->createCakeOption();

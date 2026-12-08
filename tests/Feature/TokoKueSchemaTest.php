@@ -43,7 +43,7 @@ class TokoKueSchemaTest extends TestCase
 
         $this->assertTrue(Schema::hasColumns('order_items', [
             'order_id', 'product_id', 'jumlah', 'subtotal',
-            'deskripsi_custom', 'foto_referensi', 'ukuran_kue', 'rasa_kue', 'addons',
+            'deskripsi_custom', 'foto_referensi', 'foto_referensi_kedua', 'foto_referensi_tambahan', 'ukuran_kue', 'rasa_kue', 'addons',
         ]));
 
         $this->assertTrue(Schema::hasColumns('store_settings', [

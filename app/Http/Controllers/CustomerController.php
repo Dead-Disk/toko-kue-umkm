@@ -25,6 +25,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class CustomerController extends Controller
 {
@@ -184,11 +185,11 @@ class CustomerController extends Controller
             'opsi_pengiriman' => ['required', Rule::enum(OpsiPengiriman::class)],
             'metode_pembayaran' => ['required', Rule::enum(MetodePembayaran::class)],
             'tanggal_ambil' => ['required', 'date', 'after_or_equal:today'],
-            'foto_referensi' => ['nullable', 'array', 'max:2'],
+            'foto_referensi' => ['nullable', 'array', 'max:5'],
             'foto_referensi.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ], [
             'jumlah.max' => 'Maksimal pemesanan untuk pesanan ini adalah '.self::MAX_CUSTOM_QUANTITY.' pcs.',
-            'foto_referensi.max' => 'Maksimal dua foto referensi dapat diunggah.',
+            'foto_referensi.max' => 'Maksimal lima foto referensi dapat diunggah.',
         ]);
 
         if ($this->chatService->isSellerPhone($data['nomor_wa'])) {
@@ -252,6 +253,20 @@ class CustomerController extends Controller
             'hargaAcuan' => $hargaAcuan,
             'estimasiHarga' => $hargaAcuan * $draft['jumlah'],
         ]);
+    }
+
+    /**
+     * Tampilkan foto referensi sementara untuk halaman review pemesanan.
+     */
+    public function previewCustomPhoto(int $photo): BinaryFileResponse
+    {
+        $photoPaths = (array) session('temp_foto', []);
+        abort_unless($photo >= 1 && $photo <= 5 && isset($photoPaths[$photo - 1]), 404);
+
+        $path = $photoPaths[$photo - 1];
+        abort_unless(Storage::disk('local')->exists($path), 404);
+
+        return response()->file(Storage::disk('local')->path($path));
     }
 
     /**
@@ -368,6 +383,7 @@ class CustomerController extends Controller
                     'deskripsi_custom' => $draft['deskripsi_custom'],
                     'foto_referensi' => $fotoPermanenPaths[0] ?? null,
                     'foto_referensi_kedua' => $fotoPermanenPaths[1] ?? null,
+                    'foto_referensi_tambahan' => array_values(array_slice($fotoPermanenPaths, 2)),
                     'ukuran_kue' => $cakeOption->label(),
                 ]);
 

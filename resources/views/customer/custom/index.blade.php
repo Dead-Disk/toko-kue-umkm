@@ -257,7 +257,7 @@
                             {{-- Foto Referensi Desain --}}
                             <div>
                                 <label for="foto_referensi" class="block text-xs font-bold text-stone-700 mb-1.5">
-                                    Foto Referensi Desain Kue <span class="text-stone-400 font-normal">(opsional, maks. 2 foto)</span>
+                                    Foto Referensi Desain Kue <span class="text-stone-400 font-normal">(opsional, maks. 5 foto)</span>
                                 </label>
                                 <input type="file"
                                        id="foto_referensi"
@@ -265,11 +265,8 @@
                                        accept="image/*"
                                        multiple
                                        class="w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#6B0F1A]/10 file:text-[#6B0F1A] hover:file:bg-[#6B0F1A]/20 cursor-pointer border border-stone-200 rounded-xl p-2 bg-stone-50/30 focus:outline-none focus:border-[#6B0F1A]">
-                                <p class="text-[11px] text-stone-500 mt-1">
-    Pilih maksimal dua foto. Foto dapat dipilih satu per satu.
-</p>
-
-<div id="foto-referensi-preview" class="flex flex-wrap gap-3 mt-3"></div>
+                                <p class="text-[11px] text-stone-500 mt-1">Pilih maksimal lima foto. Foto berukuran maksimal 2mb</p>
+                                <div id="foto-referensi-preview" class="mt-3 flex flex-wrap gap-3"></div>
                                 @if (! empty($draft['foto_referensi']))
                                     <p class="text-[11px] text-emerald-600 mt-1.5 flex items-center gap-1 font-medium">
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -453,62 +450,99 @@
         </div>
     </main>
 
+    <dialog id="referencePhotoPreview" class="m-auto max-h-[92vh] max-w-[94vw] rounded-2xl border-0 bg-transparent p-0 backdrop:bg-stone-950/80">
+        <div class="relative flex max-h-[92vh] max-w-[94vw] items-center justify-center rounded-2xl bg-stone-950 p-2 sm:p-4">
+            <button type="button" id="closeReferencePhotoPreview" class="absolute right-3 top-3 z-10 rounded-full bg-stone-900/80 px-3 py-1.5 text-xs font-semibold text-white hover:bg-stone-700" aria-label="Tutup preview">Tutup</button>
+            <img id="referencePhotoPreviewImage" src="" alt="Preview foto referensi ukuran besar" class="max-h-[84vh] max-w-full rounded-xl object-contain">
+        </div>
+    </dialog>
+
     <script>
         (() => {
-        // Mengatur upload maksimal 2 foto referensi
-const fotoInput = document.getElementById('foto_referensi');
+            const fotoInput = document.getElementById('foto_referensi');
+            const areaPreview = document.getElementById('foto-referensi-preview');
+            const photoDialog = document.getElementById('referencePhotoPreview');
+            const photoDialogImage = document.getElementById('referencePhotoPreviewImage');
+            const closePhotoDialog = document.getElementById('closeReferencePhotoPreview');
+            let selectedPhotos = [];
+            let previewUrls = [];
 
-if (fotoInput) {
-    let daftarFoto = [];
+            if (fotoInput && areaPreview && photoDialog && photoDialogImage && closePhotoDialog) {
+                const openPhotoPreview = (source, label) => {
+                    photoDialogImage.src = source;
+                    photoDialogImage.alt = label;
+                    photoDialog.showModal();
+                };
 
-    // Area untuk menampilkan pratinjau foto
-    let areaPreview = document.getElementById('foto_referensi_preview');
+                closePhotoDialog.addEventListener('click', () => photoDialog.close());
+                photoDialog.addEventListener('click', (event) => {
+                    if (event.target === photoDialog) {
+                        photoDialog.close();
+                    }
+                });
 
-    if (!areaPreview) {
-        areaPreview = document.createElement('div');
-        areaPreview.id = 'foto_referensi_preview';
-        areaPreview.className = 'mt-3 flex flex-wrap gap-3';
-        fotoInput.insertAdjacentElement('afterend', areaPreview);
-    }
+                const syncSelectedPhotos = () => {
+                    const transfer = new DataTransfer();
+                    selectedPhotos.forEach((file) => transfer.items.add(file));
+                    fotoInput.files = transfer.files;
+                };
 
-    fotoInput.addEventListener('change', function () {
-        const fotoBaru = Array.from(this.files);
-        const sisaSlot = 2 - daftarFoto.length;
+                const renderPhotoPreviews = () => {
+                    previewUrls.forEach((url) => URL.revokeObjectURL(url));
+                    previewUrls = [];
+                    areaPreview.replaceChildren();
 
-        if (fotoBaru.length > sisaSlot) {
-            alert('Maksimal hanya 2 foto referensi.');
-        }
+                    selectedPhotos.forEach((photo, index) => {
+                        const url = URL.createObjectURL(photo);
+                        previewUrls.push(url);
 
-        daftarFoto = daftarFoto.concat(fotoBaru.slice(0, sisaSlot));
+                        const wrapper = document.createElement('div');
+                        wrapper.className = 'flex flex-col gap-1';
 
-        const transfer = new DataTransfer();
-        daftarFoto.forEach(foto => transfer.items.add(foto));
-        fotoInput.files = transfer.files;
+                        const previewButton = document.createElement('button');
+                        previewButton.type = 'button';
+                        previewButton.className = 'group relative h-20 w-20 overflow-hidden rounded-xl border border-stone-200 bg-stone-100 focus:outline-none focus:ring-2 focus:ring-[#6B0F1A] sm:h-24 sm:w-24';
+                        previewButton.setAttribute('aria-label', `Perbesar foto referensi ${index + 1}`);
+                        previewButton.addEventListener('click', () => openPhotoPreview(url, `Foto referensi ${index + 1}`));
 
-        areaPreview.innerHTML = '';
+                        const image = document.createElement('img');
+                        image.src = url;
+                        image.alt = `Foto referensi ${index + 1}`;
+                        image.className = 'h-full w-full object-cover transition group-hover:scale-105';
 
-        daftarFoto.forEach((foto, index) => {
-            const wrapper = document.createElement('div');
-            wrapper.className = 'flex flex-col gap-1';
+                        const label = document.createElement('span');
+                        label.textContent = `Foto ${index + 1}`;
+                        label.className = 'text-xs font-medium text-stone-700';
 
-            const label = document.createElement('span');
-            label.textContent = `Foto ${index + 1}`;
-            label.className = 'text-xs font-medium text-stone-700';
+                        const removeButton = document.createElement('button');
+                        removeButton.type = 'button';
+                        removeButton.textContent = 'Hapus';
+                        removeButton.className = 'text-left text-[11px] font-semibold text-rose-700 hover:text-rose-900';
+                        removeButton.addEventListener('click', () => {
+                            selectedPhotos.splice(index, 1);
+                            syncSelectedPhotos();
+                            renderPhotoPreviews();
+                        });
 
-            const gambar = document.createElement('img');
-            gambar.src = URL.createObjectURL(foto);
-            gambar.alt = `Foto referensi ${index + 1}`;
-            gambar.className = 'w-24 h-24 object-cover rounded-lg border';
+                        previewButton.appendChild(image);
+                        wrapper.append(previewButton, label, removeButton);
+                        areaPreview.appendChild(wrapper);
+                    });
+                };
 
-            wrapper.appendChild(label);
-            wrapper.appendChild(gambar);
-            areaPreview.appendChild(wrapper);
-        });
+                fotoInput.addEventListener('change', function () {
+                    const newPhotos = Array.from(this.files);
+                    const availableSlots = 5 - selectedPhotos.length;
 
-        // Kosongkan pilihan sementara agar bisa memilih foto berikutnya
-        // tanpa menghapus foto yang sudah dipilih.
-    });
-}
+                    if (newPhotos.length > availableSlots) {
+                        alert('Maksimal hanya 5 foto referensi.');
+                    }
+
+                    selectedPhotos = selectedPhotos.concat(newPhotos.slice(0, availableSlots));
+                    syncSelectedPhotos();
+                    renderPhotoPreviews();
+                });
+            }
             const baseProduct = document.getElementById('base_product_id');
             const categorySelect = document.getElementById('cake_category_id');
             const cakeOption = document.getElementById('cake_option_id');

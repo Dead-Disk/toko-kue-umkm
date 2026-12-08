@@ -528,13 +528,14 @@
                                         @endif
 
                                         <!-- Foto Referensi Custom Cake -->
-                                        @foreach ([$order->items->first()?->foto_referensi, $order->items->first()?->foto_referensi_kedua] as $photoIndex => $customPhoto)
+                                        @php($customPhotos = $order->items->flatMap(fn ($item) => array_values(array_filter([$item->foto_referensi, $item->foto_referensi_kedua, ...($item->foto_referensi_tambahan ?? [])])))->values())
+                                        @foreach ($customPhotos as $photoIndex => $customPhoto)
                                             @if ($customPhoto)
                                                 <a href="{{ route('admin.orders.custom_photo', [$order, $photoIndex + 1]) }}"
                                                    target="_blank"
                                                    title="Lihat Foto Referensi {{ $photoIndex + 1 }}"
-                                                   class="w-8 h-8 rounded-lg overflow-hidden border border-amber-200 bg-amber-50 hover:opacity-80 transition-opacity inline-block shrink-0">
-                                                    <img src="{{ route('admin.orders.custom_photo', [$order, $photoIndex + 1]) }}" alt="Foto Referensi {{ $photoIndex + 1 }}" class="w-full h-full object-cover">
+                                                   class="h-8 w-8 overflow-hidden rounded-lg border border-amber-200 bg-amber-50 hover:opacity-80 transition-opacity inline-block shrink-0 sm:h-10 sm:w-10">
+                                                    <img src="{{ route('admin.orders.custom_photo', [$order, $photoIndex + 1]) }}" alt="Foto Referensi {{ $photoIndex + 1 }}" class="h-full w-full object-cover">
                                                 </a>
                                             @endif
                                         @endforeach

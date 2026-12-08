@@ -24,7 +24,7 @@ class StoreCustomOrderItemRequest extends FormRequest
             'base_product_id' => ['nullable', 'integer', Rule::exists('products', 'id')->whereNull('deleted_at')],
             'jumlah' => ['required', 'integer', 'min:1', 'max:'.CustomOrderChatService::MAX_CUSTOM_QUANTITY],
             'deskripsi_custom' => ['required', 'string', 'max:2000'],
-            'foto_referensi' => ['nullable', 'array', 'max:2'],
+            'foto_referensi' => ['nullable', 'array', 'max:5'],
             'foto_referensi.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ];
     }
@@ -38,7 +38,7 @@ class StoreCustomOrderItemRequest extends FormRequest
             'cake_option_id.required' => 'Ukuran kue custom wajib dipilih.',
             'jumlah.max' => 'Maksimal pemesanan per item custom adalah '.CustomOrderChatService::MAX_CUSTOM_QUANTITY.' pcs.',
             'deskripsi_custom.required' => 'Deskripsi permintaan kue custom wajib diisi.',
-            'foto_referensi.max' => 'Maksimal dua foto referensi dapat diunggah.',
+            'foto_referensi.max' => 'Maksimal lima foto referensi dapat diunggah.',
         ];
     }
 }

@@ -657,8 +657,9 @@
                     </div>
 
                     <div>
-                        <label for="modal_foto_referensi" class="block text-xs font-bold text-stone-700 mb-1">Foto Referensi (Opsional, maks. 2 foto)</label>
+                        <label for="modal_foto_referensi" class="block text-xs font-bold text-stone-700 mb-1">Foto Referensi (Opsional, maks. 5 foto)</label>
                         <input type="file" id="modal_foto_referensi" name="foto_referensi[]" accept="image/*" multiple class="w-full text-xs text-stone-600 border border-stone-200 rounded-xl p-2 bg-stone-50/40">
+                        <p class="mt-1 text-[11px] text-stone-500">Pilih maksimal lima foto sekaligus.</p>
                     </div>
 
                     <div class="rounded-xl bg-[#FAF2EE] border border-[#F4E1D9] p-3 flex items-center justify-between text-xs">
@@ -1245,8 +1246,19 @@
             const modalQty = document.getElementById('modal_jumlah');
             const modalEstimate = document.getElementById('modalItemEstimate');
             const submitAddBtn = document.getElementById('submitAddCustomItemBtn');
+            const modalPhotoInput = document.getElementById('modal_foto_referensi');
 
             if (addModal && openAddBtn && addItemForm) {
+                modalPhotoInput?.addEventListener('change', () => {
+                    if (modalPhotoInput.files.length > 5) {
+                        modalPhotoInput.value = '';
+                        if (addItemError) {
+                            addItemError.textContent = 'Maksimal lima foto referensi dapat diunggah.';
+                            addItemError.classList.remove('hidden');
+                        }
+                    }
+                });
+
                 const openModal = () => {
                     addModal.classList.remove('hidden');
                     addModal.classList.add('flex');

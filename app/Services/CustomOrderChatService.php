@@ -244,6 +244,7 @@ class CustomOrderChatService
                     'deskripsi_custom' => $data['deskripsi_custom'],
                     'foto_referensi' => $photoPaths[0] ?? null,
                     'foto_referensi_kedua' => $photoPaths[1] ?? null,
+                    'foto_referensi_tambahan' => array_values(array_slice($photoPaths, 2)),
                     'ukuran_kue' => $cakeOption->label(),
                 ]);
 

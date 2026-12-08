@@ -202,12 +202,17 @@ class AdminOrderController extends PanelController
      */
     public function viewCustomPhoto(Order $order, int $photo = 1): BinaryFileResponse
     {
-        abort_unless(in_array($photo, [1, 2], true), 404);
+        abort_unless($photo >= 1, 404);
 
-        $column = $photo === 2 ? 'foto_referensi_kedua' : 'foto_referensi';
-        $foto = $order->items()->whereNotNull($column)->value($column);
+        $customPhotos = $order->items
+            ->flatMap(fn (OrderItem $item): array => array_values(array_filter([
+                $item->foto_referensi,
+                $item->foto_referensi_kedua,
+                ...($item->foto_referensi_tambahan ?? []),
+            ])))
+            ->values();
 
-        return $this->privateFileResponse($foto);
+        return $this->privateFileResponse($customPhotos[$photo - 1] ?? null);
     }
 
     /**

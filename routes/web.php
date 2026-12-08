@@ -78,6 +78,7 @@ Route::prefix('customer')->name('customer.')->group(function () {
     // Pesanan custom cake: form -> review -> simpan final
     Route::get('/custom', [CustomerController::class, 'customForm'])->name('custom.create');
     Route::post('/custom', [CustomerController::class, 'reviewCustom'])->name('custom.review');
+    Route::get('/custom/photo/{photo}', [CustomerController::class, 'previewCustomPhoto'])->whereNumber('photo')->name('custom.photo-preview');
     Route::post('/custom/store', [CustomerController::class, 'storeCustom'])->name('custom.store');
 
     // Chat Pembeli (guest-friendly dengan verifikasi keamanan 2 langkah + proteksi session)

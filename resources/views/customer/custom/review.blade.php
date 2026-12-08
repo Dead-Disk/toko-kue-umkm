@@ -167,6 +167,19 @@
                                     @else
                                         <span class="text-stone-400 italic"><span>Tidak ada foto referensi</span></span>
                                     @endif
+                                    @if (count((array) session('temp_foto', [])) > 0)
+                                        <div class="mt-3 flex flex-wrap justify-start gap-2 sm:justify-end">
+                                            @foreach ((array) session('temp_foto', []) as $photoIndex => $photoPath)
+                                                <button type="button"
+                                                        class="group h-16 w-16 overflow-hidden rounded-lg border border-stone-200 bg-stone-100 focus:outline-none focus:ring-2 focus:ring-[#6B0F1A] sm:h-20 sm:w-20"
+                                                        data-reference-photo="{{ route('customer.custom.photo-preview', $photoIndex + 1) }}"
+                                                        data-reference-photo-alt="Foto referensi {{ $photoIndex + 1 }}"
+                                                        aria-label="Perbesar foto referensi {{ $photoIndex + 1 }}">
+                                                    <img src="{{ route('customer.custom.photo-preview', $photoIndex + 1) }}" alt="Foto referensi {{ $photoIndex + 1 }}" class="h-full w-full object-cover transition group-hover:scale-105">
+                                                </button>
+                                            @endforeach
+                                        </div>
+                                    @endif
                                 </div>
                             </div>
 
@@ -231,5 +244,39 @@
     </main>
 
     <x-chat-pin-modal form-id="customOrderConfirmForm" />
+
+    <dialog id="reviewReferencePhotoDialog" class="m-auto max-h-[92vh] max-w-[94vw] rounded-2xl border-0 bg-transparent p-0 backdrop:bg-stone-950/80">
+        <div class="relative flex max-h-[92vh] max-w-[94vw] items-center justify-center rounded-2xl bg-stone-950 p-2 sm:p-4">
+            <button type="button" id="closeReviewReferencePhoto" class="absolute right-3 top-3 z-10 rounded-full bg-stone-900/80 px-3 py-1.5 text-xs font-semibold text-white hover:bg-stone-700" aria-label="Tutup preview">Tutup</button>
+            <img id="reviewReferencePhotoImage" src="" alt="Preview foto referensi ukuran besar" class="max-h-[84vh] max-w-full rounded-xl object-contain">
+        </div>
+    </dialog>
+
+    <script>
+        (() => {
+            const dialog = document.getElementById('reviewReferencePhotoDialog');
+            const dialogImage = document.getElementById('reviewReferencePhotoImage');
+            const closeButton = document.getElementById('closeReviewReferencePhoto');
+
+            if (!dialog || !dialogImage || !closeButton) {
+                return;
+            }
+
+            document.querySelectorAll('[data-reference-photo]').forEach((button) => {
+                button.addEventListener('click', () => {
+                    dialogImage.src = button.dataset.referencePhoto;
+                    dialogImage.alt = button.dataset.referencePhotoAlt || 'Foto referensi';
+                    dialog.showModal();
+                });
+            });
+
+            closeButton.addEventListener('click', () => dialog.close());
+            dialog.addEventListener('click', (event) => {
+                if (event.target === dialog) {
+                    dialog.close();
+                }
+            });
+        })();
+    </script>
 </body>
 </html>

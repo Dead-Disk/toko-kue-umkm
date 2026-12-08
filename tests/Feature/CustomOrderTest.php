@@ -149,21 +149,67 @@ class CustomOrderTest extends TestCase
         $this->assertSame(150_000, $item->subtotal);
     }
 
-    public function test_custom_review_rejects_more_than_two_reference_photos(): void
+    public function test_custom_order_is_saved_with_five_reference_photos(): void
     {
         Storage::fake('local');
         $option = $this->cakeOption();
 
+        $uploads = collect(range(1, 5))
+            ->map(fn (int $index): UploadedFile => UploadedFile::fake()->create("referensi-{$index}.jpg", 100, 'image/jpeg'))
+            ->all();
+
+        $review = $this->post(route('customer.custom.review'), $this->formData($option, [
+            'foto_referensi' => $uploads,
+        ]));
+
+        $review->assertOk();
+        $review->assertSee('5 foto referensi sudah diunggah.');
+
+        $tempFoto = session('temp_foto');
+
+        $this->assertNotNull($tempFoto);
+        $this->assertCount(5, $tempFoto);
+
+        $filenames = array_map(basename(...), $tempFoto);
+
+        foreach ($filenames as $filename) {
+            Storage::disk('local')->assertExists('temp_custom/'.$filename);
+        }
+
+        $this->post(route('customer.custom.store'))->assertRedirect();
+
+        $item = Order::firstOrFail()->items()->first();
+
+        $this->assertNotNull($item);
+        $this->assertSame('custom_cakes/'.$filenames[0], $item->foto_referensi);
+        $this->assertSame('custom_cakes/'.$filenames[1], $item->foto_referensi_kedua);
+        $this->assertSame([
+            'custom_cakes/'.$filenames[2],
+            'custom_cakes/'.$filenames[3],
+            'custom_cakes/'.$filenames[4],
+        ], $item->foto_referensi_tambahan);
+
+        foreach ($filenames as $filename) {
+            Storage::disk('local')->assertExists('custom_cakes/'.$filename);
+            Storage::disk('local')->assertMissing('temp_custom/'.$filename);
+        }
+    }
+
+    public function test_custom_review_rejects_more_than_five_reference_photos(): void
+    {
+        Storage::fake('local');
+        $option = $this->cakeOption();
+
+        $uploads = collect(range(1, 6))
+            ->map(fn (int $index): UploadedFile => UploadedFile::fake()->create("referensi-{$index}.jpg", 100, 'image/jpeg'))
+            ->all();
+
         $response = $this->post(route('customer.custom.review'), $this->formData($option, [
-            'foto_referensi' => [
-                UploadedFile::fake()->create('referensi-1.jpg', 100, 'image/jpeg'),
-                UploadedFile::fake()->create('referensi-2.jpg', 100, 'image/jpeg'),
-                UploadedFile::fake()->create('referensi-3.jpg', 100, 'image/jpeg'),
-            ],
+            'foto_referensi' => $uploads,
         ]));
 
         $response->assertSessionHasErrors([
-            'foto_referensi' => 'Maksimal dua foto referensi dapat diunggah.',
+            'foto_referensi' => 'Maksimal lima foto referensi dapat diunggah.',
         ]);
         $this->assertDatabaseCount('orders', 0);
     }
