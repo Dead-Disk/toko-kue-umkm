@@ -237,17 +237,17 @@
             <!-- Bagian Grafik Penjualan & Breakdown Pembayaran -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <!-- Grafik Utama Omzet & Penjualan -->
-                <div class="lg:col-span-8 bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-stone-200/60">
+                <div class="lg:col-span-8 min-w-0 bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-stone-200/60">
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-6">
-                        <div>
+                        <div class="min-w-0 flex-1">
                             <h2 class="text-base font-bold text-[#5A121A] tracking-tight">
                                 Grafik Tren Penjualan & Omzet
                             </h2>
-                            <p class="text-xs text-stone-500 mt-0.5">
+                            <p class="text-xs text-stone-500 mt-0.5 break-words">
                                 Visualisasi omzet pendapatan sesuai filter periode ({{ ucfirst($periode) }})
                             </p>
                         </div>
-                        <div class="flex items-center gap-3 text-xs">
+                        <div class="flex flex-wrap items-center gap-3 text-xs shrink-0">
                             <span class="inline-flex items-center gap-1.5 font-semibold text-stone-600">
                                 <span class="w-3 h-3 rounded bg-[#6B0F1A]"></span>
                                 <span>Omzet (Rp)</span>
@@ -509,17 +509,17 @@
             <!-- Bagian Grafik Pergerakan Stok (Stok Masuk vs Stok Keluar) -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <!-- Grafik Perbandingan Stok -->
-                <div class="lg:col-span-8 bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-stone-200/60">
+                <div id="stock-chart-card" class="lg:col-span-8 min-w-0 bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-stone-200/60 relative">
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-6">
-                        <div>
+                        <div class="min-w-0 flex-1">
                             <h2 class="text-base font-bold text-[#5A121A] tracking-tight">
                                 Grafik Pergerakan Stok Barang
                             </h2>
-                            <p class="text-xs text-stone-500 mt-0.5">
+                            <p class="text-xs text-stone-500 mt-0.5 break-words">
                                 Perbandingan stok keluar (terjual) dan stok masuk (restok/produk baru) periode {{ ucfirst($periode) }}
                             </p>
                         </div>
-                        <div class="flex items-center gap-4 text-xs font-semibold">
+                        <div class="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs font-semibold shrink-0">
                             <span class="inline-flex items-center gap-1.5 text-rose-700">
                                 <span class="w-3 h-3 rounded bg-rose-600"></span>
                                 <span>Stok Keluar</span>
@@ -534,11 +534,26 @@
                     @php
                         $stockPoints = $stockChart['points'];
                         $maxStock = max($stockChart['maxMovement'], 1);
+                        $stockPointCount = count($stockPoints);
+                        $stockChartMinWidth = max(480, $stockPointCount * 34);
                     @endphp
 
-                    @if (count($stockPoints) > 0 && $stockChart['maxMovement'] > 0)
-                        <div class="overflow-x-auto pb-2 custom-scrollbar">
-                            <div class="min-w-[480px] h-64 flex items-end gap-2 sm:gap-3 pt-6 pb-2 border-b border-stone-200">
+                    @if ($stockPointCount > 0 && $stockChart['maxMovement'] > 0)
+                        <!-- Floating Tooltip (di luar overflow-x-auto agar tidak terpotong) -->
+                        <div id="stock-chart-tooltip"
+                             role="tooltip"
+                             class="pointer-events-none absolute top-0 left-0 z-30 opacity-0 invisible transition-opacity duration-150 ease-out">
+                            <div class="relative bg-stone-900 text-white text-[11px] rounded-lg py-1.5 px-2.5 shadow-lg whitespace-nowrap text-center">
+                                <p id="stock-tooltip-label" class="font-bold text-stone-100"></p>
+                                <p id="stock-tooltip-keluar" class="text-rose-300 font-medium"></p>
+                                <p id="stock-tooltip-masuk" class="text-emerald-300 font-medium"></p>
+                                <div id="stock-tooltip-arrow" class="w-2 h-2 bg-stone-900 rotate-45 absolute -bottom-1 -translate-x-1/2"></div>
+                            </div>
+                        </div>
+
+                        <div id="stock-chart-scroll" class="overflow-x-auto pb-2 custom-scrollbar">
+                            <div class="h-64 flex items-end {{ $stockPointCount > 15 ? 'gap-1.5' : 'gap-2 sm:gap-3' }} pt-6 pb-2 border-b border-stone-200"
+                                 style="min-width: {{ $stockChartMinWidth }}px;">
                                 @foreach ($stockPoints as $pt)
                                     @php
                                         $hKeluar = round(($pt['keluar'] / $maxStock) * 100);
@@ -546,24 +561,20 @@
                                         $barHKeluar = max($hKeluar, $pt['keluar'] > 0 ? 8 : 2);
                                         $barHMasuk = max($hMasuk, $pt['masuk'] > 0 ? 8 : 2);
                                     @endphp
-                                    <div class="flex-1 flex flex-col items-center justify-end h-full group relative">
-                                        <!-- Tooltip Hover -->
-                                        <div class="absolute bottom-full mb-2 hidden group-hover:flex flex-col items-center z-20 pointer-events-none">
-                                            <div class="bg-stone-900 text-white text-[11px] rounded-lg py-1 px-2.5 shadow-lg whitespace-nowrap text-center">
-                                                <p class="font-bold">{{ $pt['label'] }}</p>
-                                                <p class="text-rose-300">Keluar: -{{ $pt['keluar'] }} pcs</p>
-                                                <p class="text-emerald-300">Masuk: +{{ $pt['masuk'] }} pcs</p>
-                                            </div>
-                                            <div class="w-2 h-2 bg-stone-900 rotate-45 -mt-1"></div>
-                                        </div>
-
+                                    <div tabindex="0"
+                                         role="button"
+                                         aria-label="{{ $pt['label'] }}: Keluar {{ $pt['keluar'] }} pcs, Masuk {{ $pt['masuk'] }} pcs"
+                                         data-label="{{ $pt['label'] }}"
+                                         data-keluar="{{ number_format($pt['keluar'], 0, ',', '.') }}"
+                                         data-masuk="{{ number_format($pt['masuk'], 0, ',', '.') }}"
+                                         class="stock-chart-col flex-1 flex flex-col items-center justify-end h-full group relative cursor-pointer rounded-lg px-0.5 transition-colors duration-150 hover:bg-stone-50/90 data-[active=true]:bg-stone-100/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6B0F1A]/40">
                                         <!-- Dual Bars Container -->
-                                        <div class="w-full flex items-end justify-center gap-1">
+                                        <div class="stock-bars-wrap relative h-44 w-full flex items-end justify-center gap-1">
                                             <!-- Bar Keluar -->
-                                            <div class="w-full max-w-[16px] rounded-t-md transition-all duration-300 {{ $pt['keluar'] > 0 ? 'bg-rose-600 group-hover:bg-rose-700' : 'bg-stone-100' }}"
+                                            <div class="stock-bar-keluar w-full max-w-[16px] rounded-t-md transition-all duration-300 {{ $pt['keluar'] > 0 ? 'bg-rose-600 group-hover:bg-rose-700 group-data-[active=true]:bg-rose-700' : 'bg-stone-100 group-hover:bg-stone-200 group-data-[active=true]:bg-stone-200' }}"
                                                  style="height: {{ $barHKeluar }}%;"></div>
                                             <!-- Bar Masuk -->
-                                            <div class="w-full max-w-[16px] rounded-t-md transition-all duration-300 {{ $pt['masuk'] > 0 ? 'bg-emerald-600 group-hover:bg-emerald-700' : 'bg-stone-100' }}"
+                                            <div class="stock-bar-masuk w-full max-w-[16px] rounded-t-md transition-all duration-300 {{ $pt['masuk'] > 0 ? 'bg-emerald-600 group-hover:bg-emerald-700 group-data-[active=true]:bg-emerald-700' : 'bg-stone-100 group-hover:bg-stone-200 group-data-[active=true]:bg-stone-200' }}"
                                                  style="height: {{ $barHMasuk }}%;"></div>
                                         </div>
 
@@ -780,4 +791,160 @@
             <p>Nak Mbarep - Toko Kue UMKM</p>
         </div>
     </div>
+
+    @push('scripts')
+        <script>
+            document.addEventListener('DOMContentLoaded', function () {
+                const card = document.getElementById('stock-chart-card');
+                const scrollArea = document.getElementById('stock-chart-scroll');
+                const tooltip = document.getElementById('stock-chart-tooltip');
+                const labelEl = document.getElementById('stock-tooltip-label');
+                const keluarEl = document.getElementById('stock-tooltip-keluar');
+                const masukEl = document.getElementById('stock-tooltip-masuk');
+                const arrowEl = document.getElementById('stock-tooltip-arrow');
+
+                if (!card || !scrollArea || !tooltip || !labelEl || !keluarEl || !masukEl || !arrowEl) {
+                    return;
+                }
+
+                const cols = card.querySelectorAll('.stock-chart-col');
+                let activeCol = null;
+                let pinnedCol = null;
+
+                function positionTooltip(col) {
+                    const cardRect = card.getBoundingClientRect();
+                    const scrollRect = scrollArea.getBoundingClientRect();
+                    const colRect = col.getBoundingClientRect();
+
+                    if (colRect.right <= scrollRect.left || colRect.left >= scrollRect.right) {
+                        hideTooltip(true);
+                        return;
+                    }
+
+                    labelEl.textContent = col.dataset.label || '';
+                    keluarEl.textContent = 'Keluar: -' + (col.dataset.keluar || '0') + ' pcs';
+                    masukEl.textContent = 'Masuk: +' + (col.dataset.masuk || '0') + ' pcs';
+
+                    tooltip.classList.remove('invisible', 'opacity-0');
+                    tooltip.classList.add('opacity-100');
+
+                    const tipRect = tooltip.getBoundingClientRect();
+                    const barKeluar = col.querySelector('.stock-bar-keluar');
+                    const barMasuk = col.querySelector('.stock-bar-masuk');
+                    const barTop = Math.min(
+                        barKeluar ? barKeluar.getBoundingClientRect().top : colRect.top,
+                        barMasuk ? barMasuk.getBoundingClientRect().top : colRect.top
+                    );
+
+                    const padding = 8;
+                    const colCenter = colRect.left + (colRect.width / 2) - cardRect.left;
+                    const rawLeft = colCenter - (tipRect.width / 2);
+                    const maxLeft = Math.max(padding, cardRect.width - tipRect.width - padding);
+                    const clampedLeft = Math.max(padding, Math.min(rawLeft, maxLeft));
+
+                    const rawTop = barTop - cardRect.top - tipRect.height - 10;
+                    const clampedTop = Math.max(padding, rawTop);
+
+                    const arrowLeft = Math.max(10, Math.min(colCenter - clampedLeft, tipRect.width - 10));
+
+                    tooltip.style.transform = `translate3d(${Math.round(clampedLeft)}px, ${Math.round(clampedTop)}px, 0)`;
+                    arrowEl.style.left = `${Math.round(arrowLeft)}px`;
+                }
+
+                function setActive(col, pin) {
+                    if (activeCol && activeCol !== col) {
+                        activeCol.removeAttribute('data-active');
+                    }
+                    activeCol = col;
+                    if (pin) {
+                        pinnedCol = col;
+                    }
+                    col.setAttribute('data-active', 'true');
+                    positionTooltip(col);
+                }
+
+                function hideTooltip(force) {
+                    if (!force && pinnedCol) {
+                        return;
+                    }
+                    if (activeCol) {
+                        activeCol.removeAttribute('data-active');
+                        activeCol = null;
+                    }
+                    pinnedCol = null;
+                    tooltip.classList.remove('opacity-100');
+                    tooltip.classList.add('opacity-0', 'invisible');
+                }
+
+                cols.forEach((col) => {
+                    col.addEventListener('pointerenter', function (e) {
+                        if (e.pointerType === 'touch') {
+                            return;
+                        }
+                        if (pinnedCol && pinnedCol !== col) {
+                            pinnedCol = null;
+                        }
+                        setActive(col, false);
+                    });
+
+                    col.addEventListener('pointerleave', function (e) {
+                        if (e.pointerType === 'touch') {
+                            return;
+                        }
+                        hideTooltip(false);
+                    });
+
+                    col.addEventListener('click', function (e) {
+                        e.stopPropagation();
+                        if (pinnedCol === col) {
+                            hideTooltip(true);
+                        } else {
+                            setActive(col, true);
+                        }
+                    });
+
+                    col.addEventListener('focus', function () {
+                        setActive(col, false);
+                    });
+
+                    col.addEventListener('blur', function () {
+                        if (pinnedCol !== col) {
+                            hideTooltip(false);
+                        }
+                    });
+
+                    col.addEventListener('keydown', function (e) {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            if (pinnedCol === col) {
+                                hideTooltip(true);
+                            } else {
+                                setActive(col, true);
+                            }
+                        } else if (e.key === 'Escape') {
+                            hideTooltip(true);
+                        }
+                    });
+                });
+
+                scrollArea.addEventListener('scroll', function () {
+                    if (activeCol) {
+                        positionTooltip(activeCol);
+                    }
+                }, { passive: true });
+
+                window.addEventListener('resize', function () {
+                    if (activeCol) {
+                        positionTooltip(activeCol);
+                    }
+                }, { passive: true });
+
+                document.addEventListener('click', function (e) {
+                    if (pinnedCol && !card.contains(e.target)) {
+                        hideTooltip(true);
+                    }
+                });
+            });
+        </script>
+    @endpush
 @endsection

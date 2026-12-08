@@ -231,6 +231,12 @@ class AdminReportTest extends TestCase
         $response->assertSee('+10 pcs');
         $response->assertSee('Masuk (Restok)');
         $response->assertSee('Keluar (Penjualan)');
+        $response->assertSee('Grafik Pergerakan Stok Barang');
+        $response->assertSee('Perbandingan stok keluar (terjual) dan stok masuk (restok/produk baru)', false);
+        $response->assertSee('h-44 w-full flex items-end justify-center gap-1', false);
+        $response->assertSee('id="stock-chart-tooltip"', false);
+        $response->assertSee('stock-chart-col', false);
+        $response->assertSee('style="height: 100%;"', false);
     }
 
     public function test_admin_dashboard_shows_separate_cashier_and_report_links(): void
