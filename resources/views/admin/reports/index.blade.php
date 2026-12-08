@@ -237,7 +237,7 @@
             <!-- Bagian Grafik Penjualan & Breakdown Pembayaran -->
             <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
                 <!-- Grafik Utama Omzet & Penjualan -->
-                <div class="lg:col-span-8 min-w-0 bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-stone-200/60">
+                <div id="sales-chart-card" class="lg:col-span-8 min-w-0 bg-white rounded-2xl p-5 sm:p-6 shadow-xs border border-stone-200/60 relative">
                     <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-6">
                         <div class="min-w-0 flex-1">
                             <h2 class="text-base font-bold text-[#5A121A] tracking-tight">
@@ -255,34 +255,48 @@
                         </div>
                     </div>
 
-                    <!-- SVG Bar Chart -->
+                    <!-- Bar Chart -->
                     @php
                         $chartPoints = $salesChart['points'];
                         $maxOmzet = max($salesChart['maxOmzet'], 1);
+                        $salesPointCount = count($chartPoints);
+                        $salesChartMinWidth = max(480, $salesPointCount * 34);
                     @endphp
 
-                    @if (count($chartPoints) > 0 && $salesChart['maxOmzet'] > 0)
-                        <div class="overflow-x-auto pb-2 custom-scrollbar">
-                            <div class="min-w-[480px] h-64 flex items-end gap-2 sm:gap-3 pt-6 pb-2 border-b border-stone-200">
+                    @if ($salesPointCount > 0 && $salesChart['maxOmzet'] > 0)
+                        <!-- Floating Tooltip (di luar overflow-x-auto agar tidak terpotong) -->
+                        <div id="sales-chart-tooltip"
+                             role="tooltip"
+                             class="pointer-events-none absolute top-0 left-0 z-30 opacity-0 invisible transition-opacity duration-150 ease-out">
+                            <div class="relative bg-stone-900 text-white text-[11px] rounded-lg py-1.5 px-2.5 shadow-lg whitespace-nowrap text-center">
+                                <p id="sales-tooltip-line1" class="font-bold text-stone-100"></p>
+                                <p id="sales-tooltip-line2" class="text-amber-300 font-medium"></p>
+                                <p id="sales-tooltip-line3" class="text-stone-300"></p>
+                                <div id="sales-tooltip-arrow" class="w-2 h-2 bg-stone-900 rotate-45 absolute -bottom-1 -translate-x-1/2"></div>
+                            </div>
+                        </div>
+
+                        <div id="sales-chart-scroll" class="overflow-x-auto pb-2 custom-scrollbar">
+                            <div class="h-64 flex items-end {{ $salesPointCount > 15 ? 'gap-1.5' : 'gap-2 sm:gap-3' }} pt-6 pb-2 border-b border-stone-200"
+                                 style="min-width: {{ $salesChartMinWidth }}px;">
                                 @foreach ($chartPoints as $point)
                                     @php
                                         $heightPercent = round(($point['omzet'] / $maxOmzet) * 100);
                                         $barHeight = max($heightPercent, $point['omzet'] > 0 ? 8 : 2);
+                                        $omzetFormatted = number_format($point['omzet'], 0, ',', '.');
                                     @endphp
-                                    <div class="flex-1 flex flex-col items-center justify-end h-full group relative">
-                                        <!-- Tooltip Hover -->
-                                        <div class="absolute bottom-full mb-2 hidden group-hover:flex flex-col items-center z-20 pointer-events-none">
-                                            <div class="bg-stone-900 text-white text-[11px] rounded-lg py-1 px-2.5 shadow-lg whitespace-nowrap text-center">
-                                                <p class="font-bold">{{ $point['label'] }}</p>
-                                                <p class="text-amber-300">Rp{{ number_format($point['omzet'], 0, ',', '.') }}</p>
-                                                <p class="text-stone-300">{{ $point['terjual'] }} pcs ({{ $point['transaksi'] }} trx)</p>
+                                    <div tabindex="0"
+                                         role="button"
+                                         aria-label="{{ $point['label'] }}: Rp{{ $omzetFormatted }}, {{ $point['terjual'] }} pcs ({{ $point['transaksi'] }} trx)"
+                                         data-label="{{ $point['label'] }}"
+                                         data-omzet="Rp{{ $omzetFormatted }}"
+                                         data-detail="{{ $point['terjual'] }} pcs ({{ $point['transaksi'] }} trx)"
+                                         class="sales-chart-col flex-1 flex flex-col items-center justify-end h-full group relative cursor-pointer rounded-lg px-0.5 transition-colors duration-150 hover:bg-stone-50/90 data-[active=true]:bg-stone-100/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#6B0F1A]/40">
+                                        <!-- Bar Container -->
+                                        <div class="relative h-44 w-full flex items-end justify-center">
+                                            <div class="sales-bar-item w-full max-w-[36px] rounded-t-lg transition-all duration-300 {{ $point['omzet'] > 0 ? 'bg-gradient-to-t from-[#6B0F1A] to-[#8B2635] group-hover:from-[#520A13] group-hover:to-[#6B0F1A] group-data-[active=true]:from-[#520A13] group-data-[active=true]:to-[#6B0F1A]' : 'bg-stone-100 group-hover:bg-stone-200 group-data-[active=true]:bg-stone-200' }}"
+                                                 style="height: {{ $barHeight }}%;">
                                             </div>
-                                            <div class="w-2 h-2 bg-stone-900 rotate-45 -mt-1"></div>
-                                        </div>
-
-                                        <!-- Bar -->
-                                        <div class="w-full max-w-[36px] rounded-t-lg transition-all duration-300 {{ $point['omzet'] > 0 ? 'bg-gradient-to-t from-[#6B0F1A] to-[#8B2635] group-hover:from-[#520A13] group-hover:to-[#6B0F1A]' : 'bg-stone-100 group-hover:bg-stone-200' }}"
-                                             style="height: {{ $barHeight }}%;">
                                         </div>
 
                                         <!-- Label Sumbu X -->
@@ -795,154 +809,186 @@
     @push('scripts')
         <script>
             document.addEventListener('DOMContentLoaded', function () {
-                const card = document.getElementById('stock-chart-card');
-                const scrollArea = document.getElementById('stock-chart-scroll');
-                const tooltip = document.getElementById('stock-chart-tooltip');
-                const labelEl = document.getElementById('stock-tooltip-label');
-                const keluarEl = document.getElementById('stock-tooltip-keluar');
-                const masukEl = document.getElementById('stock-tooltip-masuk');
-                const arrowEl = document.getElementById('stock-tooltip-arrow');
+                function initBarChartTooltip(config) {
+                    const card = document.getElementById(config.cardId);
+                    const scrollArea = document.getElementById(config.scrollId);
+                    const tooltip = document.getElementById(config.tooltipId);
+                    const line1El = document.getElementById(config.lineIds[0]);
+                    const line2El = document.getElementById(config.lineIds[1]);
+                    const line3El = document.getElementById(config.lineIds[2]);
+                    const arrowEl = document.getElementById(config.arrowId);
 
-                if (!card || !scrollArea || !tooltip || !labelEl || !keluarEl || !masukEl || !arrowEl) {
-                    return;
-                }
-
-                const cols = card.querySelectorAll('.stock-chart-col');
-                let activeCol = null;
-                let pinnedCol = null;
-
-                function positionTooltip(col) {
-                    const cardRect = card.getBoundingClientRect();
-                    const scrollRect = scrollArea.getBoundingClientRect();
-                    const colRect = col.getBoundingClientRect();
-
-                    if (colRect.right <= scrollRect.left || colRect.left >= scrollRect.right) {
-                        hideTooltip(true);
+                    if (!card || !scrollArea || !tooltip || !line1El || !line2El || !line3El || !arrowEl) {
                         return;
                     }
 
-                    labelEl.textContent = col.dataset.label || '';
-                    keluarEl.textContent = 'Keluar: -' + (col.dataset.keluar || '0') + ' pcs';
-                    masukEl.textContent = 'Masuk: +' + (col.dataset.masuk || '0') + ' pcs';
+                    const cols = card.querySelectorAll(config.colSelector);
+                    let activeCol = null;
+                    let pinnedCol = null;
 
-                    tooltip.classList.remove('invisible', 'opacity-0');
-                    tooltip.classList.add('opacity-100');
+                    function positionTooltip(col) {
+                        const cardRect = card.getBoundingClientRect();
+                        const scrollRect = scrollArea.getBoundingClientRect();
+                        const colRect = col.getBoundingClientRect();
 
-                    const tipRect = tooltip.getBoundingClientRect();
-                    const barKeluar = col.querySelector('.stock-bar-keluar');
-                    const barMasuk = col.querySelector('.stock-bar-masuk');
-                    const barTop = Math.min(
-                        barKeluar ? barKeluar.getBoundingClientRect().top : colRect.top,
-                        barMasuk ? barMasuk.getBoundingClientRect().top : colRect.top
-                    );
-
-                    const padding = 8;
-                    const colCenter = colRect.left + (colRect.width / 2) - cardRect.left;
-                    const rawLeft = colCenter - (tipRect.width / 2);
-                    const maxLeft = Math.max(padding, cardRect.width - tipRect.width - padding);
-                    const clampedLeft = Math.max(padding, Math.min(rawLeft, maxLeft));
-
-                    const rawTop = barTop - cardRect.top - tipRect.height - 10;
-                    const clampedTop = Math.max(padding, rawTop);
-
-                    const arrowLeft = Math.max(10, Math.min(colCenter - clampedLeft, tipRect.width - 10));
-
-                    tooltip.style.transform = `translate3d(${Math.round(clampedLeft)}px, ${Math.round(clampedTop)}px, 0)`;
-                    arrowEl.style.left = `${Math.round(arrowLeft)}px`;
-                }
-
-                function setActive(col, pin) {
-                    if (activeCol && activeCol !== col) {
-                        activeCol.removeAttribute('data-active');
-                    }
-                    activeCol = col;
-                    if (pin) {
-                        pinnedCol = col;
-                    }
-                    col.setAttribute('data-active', 'true');
-                    positionTooltip(col);
-                }
-
-                function hideTooltip(force) {
-                    if (!force && pinnedCol) {
-                        return;
-                    }
-                    if (activeCol) {
-                        activeCol.removeAttribute('data-active');
-                        activeCol = null;
-                    }
-                    pinnedCol = null;
-                    tooltip.classList.remove('opacity-100');
-                    tooltip.classList.add('opacity-0', 'invisible');
-                }
-
-                cols.forEach((col) => {
-                    col.addEventListener('pointerenter', function (e) {
-                        if (e.pointerType === 'touch') {
-                            return;
-                        }
-                        if (pinnedCol && pinnedCol !== col) {
-                            pinnedCol = null;
-                        }
-                        setActive(col, false);
-                    });
-
-                    col.addEventListener('pointerleave', function (e) {
-                        if (e.pointerType === 'touch') {
-                            return;
-                        }
-                        hideTooltip(false);
-                    });
-
-                    col.addEventListener('click', function (e) {
-                        e.stopPropagation();
-                        if (pinnedCol === col) {
+                        if (colRect.right <= scrollRect.left || colRect.left >= scrollRect.right) {
                             hideTooltip(true);
-                        } else {
-                            setActive(col, true);
+                            return;
                         }
-                    });
 
-                    col.addEventListener('focus', function () {
-                        setActive(col, false);
-                    });
+                        const [l1, l2, l3] = config.getLines(col);
+                        line1El.textContent = l1;
+                        line2El.textContent = l2;
+                        line3El.textContent = l3;
 
-                    col.addEventListener('blur', function () {
-                        if (pinnedCol !== col) {
+                        tooltip.classList.remove('invisible', 'opacity-0');
+                        tooltip.classList.add('opacity-100');
+
+                        const tipRect = tooltip.getBoundingClientRect();
+                        const barTops = config.barSelectors.map((sel) => {
+                            const el = col.querySelector(sel);
+                            return el ? el.getBoundingClientRect().top : colRect.top;
+                        });
+                        const barTop = Math.min(...barTops);
+
+                        const padding = 8;
+                        const colCenter = colRect.left + (colRect.width / 2) - cardRect.left;
+                        const rawLeft = colCenter - (tipRect.width / 2);
+                        const maxLeft = Math.max(padding, cardRect.width - tipRect.width - padding);
+                        const clampedLeft = Math.max(padding, Math.min(rawLeft, maxLeft));
+
+                        const rawTop = barTop - cardRect.top - tipRect.height - 10;
+                        const clampedTop = Math.max(padding, rawTop);
+
+                        const arrowLeft = Math.max(10, Math.min(colCenter - clampedLeft, tipRect.width - 10));
+
+                        tooltip.style.transform = `translate3d(${Math.round(clampedLeft)}px, ${Math.round(clampedTop)}px, 0)`;
+                        arrowEl.style.left = `${Math.round(arrowLeft)}px`;
+                    }
+
+                    function setActive(col, pin) {
+                        if (activeCol && activeCol !== col) {
+                            activeCol.removeAttribute('data-active');
+                        }
+                        activeCol = col;
+                        if (pin) {
+                            pinnedCol = col;
+                        }
+                        col.setAttribute('data-active', 'true');
+                        positionTooltip(col);
+                    }
+
+                    function hideTooltip(force) {
+                        if (!force && pinnedCol) {
+                            return;
+                        }
+                        if (activeCol) {
+                            activeCol.removeAttribute('data-active');
+                            activeCol = null;
+                        }
+                        pinnedCol = null;
+                        tooltip.classList.remove('opacity-100');
+                        tooltip.classList.add('opacity-0', 'invisible');
+                    }
+
+                    cols.forEach((col) => {
+                        col.addEventListener('pointerenter', function (e) {
+                            if (e.pointerType === 'touch') {
+                                return;
+                            }
+                            if (pinnedCol && pinnedCol !== col) {
+                                pinnedCol = null;
+                            }
+                            setActive(col, false);
+                        });
+
+                        col.addEventListener('pointerleave', function (e) {
+                            if (e.pointerType === 'touch') {
+                                return;
+                            }
                             hideTooltip(false);
-                        }
-                    });
+                        });
 
-                    col.addEventListener('keydown', function (e) {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
+                        col.addEventListener('click', function (e) {
+                            e.stopPropagation();
                             if (pinnedCol === col) {
                                 hideTooltip(true);
                             } else {
                                 setActive(col, true);
                             }
-                        } else if (e.key === 'Escape') {
+                        });
+
+                        col.addEventListener('focus', function () {
+                            setActive(col, false);
+                        });
+
+                        col.addEventListener('blur', function () {
+                            if (pinnedCol !== col) {
+                                hideTooltip(false);
+                            }
+                        });
+
+                        col.addEventListener('keydown', function (e) {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                if (pinnedCol === col) {
+                                    hideTooltip(true);
+                                } else {
+                                    setActive(col, true);
+                                }
+                            } else if (e.key === 'Escape') {
+                                hideTooltip(true);
+                            }
+                        });
+                    });
+
+                    scrollArea.addEventListener('scroll', function () {
+                        if (activeCol) {
+                            positionTooltip(activeCol);
+                        }
+                    }, { passive: true });
+
+                    window.addEventListener('resize', function () {
+                        if (activeCol) {
+                            positionTooltip(activeCol);
+                        }
+                    }, { passive: true });
+
+                    document.addEventListener('click', function (e) {
+                        if (pinnedCol && !card.contains(e.target)) {
                             hideTooltip(true);
                         }
                     });
+                }
+
+                initBarChartTooltip({
+                    cardId: 'sales-chart-card',
+                    scrollId: 'sales-chart-scroll',
+                    tooltipId: 'sales-chart-tooltip',
+                    lineIds: ['sales-tooltip-line1', 'sales-tooltip-line2', 'sales-tooltip-line3'],
+                    arrowId: 'sales-tooltip-arrow',
+                    colSelector: '.sales-chart-col',
+                    barSelectors: ['.sales-bar-item'],
+                    getLines: (col) => [
+                        col.dataset.label || '',
+                        col.dataset.omzet || 'Rp0',
+                        col.dataset.detail || '0 pcs (0 trx)',
+                    ],
                 });
 
-                scrollArea.addEventListener('scroll', function () {
-                    if (activeCol) {
-                        positionTooltip(activeCol);
-                    }
-                }, { passive: true });
-
-                window.addEventListener('resize', function () {
-                    if (activeCol) {
-                        positionTooltip(activeCol);
-                    }
-                }, { passive: true });
-
-                document.addEventListener('click', function (e) {
-                    if (pinnedCol && !card.contains(e.target)) {
-                        hideTooltip(true);
-                    }
+                initBarChartTooltip({
+                    cardId: 'stock-chart-card',
+                    scrollId: 'stock-chart-scroll',
+                    tooltipId: 'stock-chart-tooltip',
+                    lineIds: ['stock-tooltip-label', 'stock-tooltip-keluar', 'stock-tooltip-masuk'],
+                    arrowId: 'stock-tooltip-arrow',
+                    colSelector: '.stock-chart-col',
+                    barSelectors: ['.stock-bar-keluar', '.stock-bar-masuk'],
+                    getLines: (col) => [
+                        col.dataset.label || '',
+                        'Keluar: -' + (col.dataset.keluar || '0') + ' pcs',
+                        'Masuk: +' + (col.dataset.masuk || '0') + ' pcs',
+                    ],
                 });
             });
         </script>
