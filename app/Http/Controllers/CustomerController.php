@@ -184,9 +184,11 @@ class CustomerController extends Controller
             'opsi_pengiriman' => ['required', Rule::enum(OpsiPengiriman::class)],
             'metode_pembayaran' => ['required', Rule::enum(MetodePembayaran::class)],
             'tanggal_ambil' => ['required', 'date', 'after_or_equal:today'],
-            'foto_referensi' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+            'foto_referensi' => ['nullable', 'array', 'max:2'],
+            'foto_referensi.*' => ['image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
         ], [
             'jumlah.max' => 'Maksimal pemesanan untuk pesanan ini adalah '.self::MAX_CUSTOM_QUANTITY.' pcs.',
+            'foto_referensi.max' => 'Maksimal dua foto referensi dapat diunggah.',
         ]);
 
         if ($this->chatService->isSellerPhone($data['nomor_wa'])) {
@@ -203,18 +205,21 @@ class CustomerController extends Controller
         }
 
         // Simpan file sementara ke private storage (temp_custom) dan simpan path-nya di session
+        $tempFotoPaths = (array) session('temp_foto', []);
         if ($request->hasFile('foto_referensi')) {
-            if ($oldTemp = session('temp_foto')) {
+            foreach ($tempFotoPaths as $oldTemp) {
                 $oldDiskPath = 'temp_custom/'.basename($oldTemp);
-                if (Storage::exists($oldDiskPath)) {
-                    Storage::delete($oldDiskPath);
+                if (Storage::disk('local')->exists($oldDiskPath)) {
+                    Storage::disk('local')->delete($oldDiskPath);
                 }
             }
 
-            $tempFoto = $request->file('foto_referensi')->store('temp_custom');
-            session(['temp_foto' => $tempFoto]);
-        } else {
-            $tempFoto = session('temp_foto');
+            $tempFotoPaths = [];
+            foreach ($request->file('foto_referensi') as $foto) {
+                $tempFotoPaths[] = $foto->store('temp_custom', 'local');
+            }
+
+            session(['temp_foto' => $tempFotoPaths]);
         }
 
         $draft = [
@@ -229,7 +234,7 @@ class CustomerController extends Controller
             'opsi_pengiriman' => $data['opsi_pengiriman'],
             'metode_pembayaran' => $data['metode_pembayaran'],
             'tanggal_ambil' => $data['tanggal_ambil'],
-            'foto_referensi' => $tempFoto,
+            'foto_referensi' => $tempFotoPaths,
         ];
 
         session(['custom_order_draft' => $draft]);
@@ -309,24 +314,28 @@ class CustomerController extends Controller
         $hargaAcuan = $baseProduct?->harga ?? $cakeOption->harga_dasar;
         $subtotal = $hargaAcuan * $jumlah;
 
-        $tempFoto = session('temp_foto') ?? ($draft['foto_referensi'] ?? null);
-        $fotoPermanen = null;
+        $tempFotoPaths = (array) session('temp_foto', $draft['foto_referensi'] ?? []);
+        $fotoPermanenPaths = [];
 
-        if (! empty($tempFoto)) {
+        foreach ($tempFotoPaths as $index => $tempFoto) {
+            if (empty($tempFoto)) {
+                continue;
+            }
+
             $filename = basename($tempFoto);
             $tempDiskPath = 'temp_custom/'.$filename;
             $permanentDiskPath = 'custom_cakes/'.$filename;
 
-            if (Storage::exists($tempDiskPath)) {
-                Storage::move($tempDiskPath, $permanentDiskPath);
-                $fotoPermanen = $permanentDiskPath;
-            } elseif (Storage::exists($permanentDiskPath)) {
-                $fotoPermanen = $permanentDiskPath;
+            if (Storage::disk('local')->exists($tempDiskPath)) {
+                Storage::disk('local')->move($tempDiskPath, $permanentDiskPath);
+                $fotoPermanenPaths[$index] = $permanentDiskPath;
+            } elseif (Storage::disk('local')->exists($permanentDiskPath)) {
+                $fotoPermanenPaths[$index] = $permanentDiskPath;
             }
         }
 
         try {
-            $order = DB::transaction(function () use ($draft, $cakeOption, $baseProductId, $baseProduct, $jumlah, $subtotal, $fotoPermanen, $chatPinHash): Order {
+            $order = DB::transaction(function () use ($draft, $cakeOption, $baseProductId, $baseProduct, $jumlah, $subtotal, $fotoPermanenPaths, $chatPinHash): Order {
                 $normalizedPhone = ChatThread::normalizePhone($draft['nomor_wa']);
 
                 if ($existingActive = $this->chatService->findActiveCustomOrderForPhone($normalizedPhone)) {
@@ -357,7 +366,8 @@ class CustomerController extends Controller
                     'jumlah' => $jumlah,
                     'subtotal' => $subtotal,
                     'deskripsi_custom' => $draft['deskripsi_custom'],
-                    'foto_referensi' => $fotoPermanen,
+                    'foto_referensi' => $fotoPermanenPaths[0] ?? null,
+                    'foto_referensi_kedua' => $fotoPermanenPaths[1] ?? null,
                     'ukuran_kue' => $cakeOption->label(),
                 ]);
 
@@ -433,8 +443,10 @@ class CustomerController extends Controller
                 return $order;
             });
         } catch (ValidationException $exception) {
-            if ($fotoPermanen && Storage::exists($fotoPermanen)) {
-                Storage::delete($fotoPermanen);
+            foreach ($fotoPermanenPaths as $fotoPermanen) {
+                if (Storage::disk('local')->exists($fotoPermanen)) {
+                    Storage::disk('local')->delete($fotoPermanen);
+                }
             }
 
             if ($activeOrder = $this->chatService->findActiveCustomOrderForPhone($draft['nomor_wa'] ?? null)) {

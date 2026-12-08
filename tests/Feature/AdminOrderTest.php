@@ -168,16 +168,22 @@ class AdminOrderTest extends TestCase
     {
         Storage::fake('local');
         Storage::disk('local')->put('custom_cakes/kue.png', 'gambar');
+        Storage::disk('local')->put('custom_cakes/kue-kedua.png', 'gambar kedua');
 
         $staff = User::factory()->staff()->create();
         $order = Order::factory()->custom()->create();
         OrderItem::factory()->custom()->create([
             'order_id' => $order->id,
             'foto_referensi' => 'custom_cakes/kue.png',
+            'foto_referensi_kedua' => 'custom_cakes/kue-kedua.png',
         ]);
 
         $this->actingAs($staff)
             ->get(route('admin.orders.custom_photo', $order))
+            ->assertOk();
+
+        $this->actingAs($staff)
+            ->get(route('admin.orders.custom_photo', [$order, 2]))
             ->assertOk();
     }
 

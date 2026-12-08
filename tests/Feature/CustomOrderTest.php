@@ -78,19 +78,25 @@ class CustomOrderTest extends TestCase
         $option = $this->cakeOption();
 
         $review = $this->post(route('customer.custom.review'), $this->formData($option, [
-            'foto_referensi' => UploadedFile::fake()->create('referensi.jpg', 100),
+            'foto_referensi' => [
+                UploadedFile::fake()->create('referensi.jpg', 100, 'image/jpeg'),
+                UploadedFile::fake()->create('referensi-kedua.jpg', 100, 'image/jpeg'),
+            ],
         ]));
 
         $review->assertOk();
-        $review->assertSee('Foto referensi sudah diunggah.');
+        $review->assertSee('2 foto referensi sudah diunggah.');
 
         $tempFoto = session('temp_foto');
 
         $this->assertNotNull($tempFoto);
-        $this->assertStringStartsWith('temp_custom/', $tempFoto);
+        $this->assertCount(2, $tempFoto);
+        $this->assertStringStartsWith('temp_custom/', $tempFoto[0]);
+        $this->assertStringStartsWith('temp_custom/', $tempFoto[1]);
 
-        $filename = basename($tempFoto);
-        Storage::disk('local')->assertExists('temp_custom/'.$filename);
+        $filenames = array_map(basename(...), $tempFoto);
+        Storage::disk('local')->assertExists('temp_custom/'.$filenames[0]);
+        Storage::disk('local')->assertExists('temp_custom/'.$filenames[1]);
 
         $response = $this->post(route('customer.custom.store'));
 
@@ -113,9 +119,12 @@ class CustomOrderTest extends TestCase
         $this->assertSame(300_000, $item->subtotal);
         $this->assertSame('Lingkaran 20 cm - Rp 150.000', $item->ukuran_kue);
         $this->assertSame('Tulisan Happy Birthday', $item->deskripsi_custom);
-        $this->assertSame('custom_cakes/'.$filename, $item->foto_referensi);
+        $this->assertSame('custom_cakes/'.$filenames[0], $item->foto_referensi);
+        $this->assertSame('custom_cakes/'.$filenames[1], $item->foto_referensi_kedua);
         Storage::disk('local')->assertExists($item->foto_referensi);
-        Storage::disk('local')->assertMissing('temp_custom/'.$filename);
+        Storage::disk('local')->assertExists($item->foto_referensi_kedua);
+        Storage::disk('local')->assertMissing('temp_custom/'.$filenames[0]);
+        Storage::disk('local')->assertMissing('temp_custom/'.$filenames[1]);
 
         $this->assertNull(session('custom_order_draft'));
         $this->assertNull(session('temp_foto'));
@@ -138,6 +147,25 @@ class CustomOrderTest extends TestCase
         $this->assertNull($item->foto_referensi);
         $this->assertSame(1, $item->jumlah);
         $this->assertSame(150_000, $item->subtotal);
+    }
+
+    public function test_custom_review_rejects_more_than_two_reference_photos(): void
+    {
+        Storage::fake('local');
+        $option = $this->cakeOption();
+
+        $response = $this->post(route('customer.custom.review'), $this->formData($option, [
+            'foto_referensi' => [
+                UploadedFile::fake()->create('referensi-1.jpg', 100, 'image/jpeg'),
+                UploadedFile::fake()->create('referensi-2.jpg', 100, 'image/jpeg'),
+                UploadedFile::fake()->create('referensi-3.jpg', 100, 'image/jpeg'),
+            ],
+        ]));
+
+        $response->assertSessionHasErrors([
+            'foto_referensi' => 'Maksimal dua foto referensi dapat diunggah.',
+        ]);
+        $this->assertDatabaseCount('orders', 0);
     }
 
     public function test_custom_review_validates_required_fields(): void

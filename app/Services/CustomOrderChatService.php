@@ -193,25 +193,26 @@ class CustomOrderChatService
      * Tambahkan item kue kustom baru ke dalam pesanan custom aktif melalui ruang chat.
      *
      * @param  array{cake_option_id: int, base_product_id?: int|null, jumlah: int, deskripsi_custom: string}  $data
+     * @param  list<UploadedFile>  $photos
      * @return array{order: Order, item: OrderItem, message: ChatMessage}
      */
     public function addCustomItemToOrder(
         Order $order,
         ChatThread $thread,
         array $data,
-        ?UploadedFile $photo = null
+        array $photos = []
     ): array {
-        $photoPath = null;
-        if ($photo !== null) {
+        $photoPaths = [];
+        foreach ($photos as $photo) {
             $storedPath = $photo->store('custom_cakes', 'local');
             if (! is_string($storedPath)) {
                 throw new RuntimeException('Gagal menyimpan foto referensi kue custom.');
             }
-            $photoPath = $storedPath;
+            $photoPaths[] = $storedPath;
         }
 
         try {
-            return DB::transaction(function () use ($order, $thread, $data, $photoPath): array {
+            return DB::transaction(function () use ($order, $thread, $data, $photoPaths): array {
                 $lockedOrder = Order::query()->lockForUpdate()->findOrFail($order->id);
 
                 if ($lockedOrder->isCustomPastDue()) {
@@ -241,7 +242,8 @@ class CustomOrderChatService
                     'jumlah' => $jumlah,
                     'subtotal' => $subtotal,
                     'deskripsi_custom' => $data['deskripsi_custom'],
-                    'foto_referensi' => $photoPath,
+                    'foto_referensi' => $photoPaths[0] ?? null,
+                    'foto_referensi_kedua' => $photoPaths[1] ?? null,
                     'ukuran_kue' => $cakeOption->label(),
                 ]);
 
@@ -273,7 +275,7 @@ class CustomOrderChatService
                     'sender_id' => null,
                     'sender_name' => $lockedOrder->nama_pemesan,
                     'message' => $messageText,
-                    'attachment_path' => $photoPath,
+                    'attachment_path' => $photoPaths[0] ?? null,
                     'is_read' => false,
                 ]);
 
@@ -287,8 +289,10 @@ class CustomOrderChatService
                 ];
             });
         } catch (\Throwable $e) {
-            if ($photoPath !== null && Storage::disk('local')->exists($photoPath)) {
-                Storage::disk('local')->delete($photoPath);
+            foreach ($photoPaths as $photoPath) {
+                if (Storage::disk('local')->exists($photoPath)) {
+                    Storage::disk('local')->delete($photoPath);
+                }
             }
 
             throw $e;

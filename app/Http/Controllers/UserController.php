@@ -65,7 +65,7 @@ class UserController extends Controller
             'username' => ['required', 'string', 'max:50', Rule::unique('users', 'username')],
             'email' => ['nullable', 'string', 'email', 'max:255', Rule::unique('users', 'email')],
             'phone' => ['nullable', 'string', 'max:30'],
-            'password' => ['required', 'string', 'confirmed', Password::min(8)],
+            'password' => ['required', 'string', 'confirmed', 'regex:/^[A-Z]/', 'regex:/[0-9]/', Password::min(8)],
             'role' => ['required', Rule::in(self::ROLES)],
             'can_chat' => ['nullable', 'boolean'],
         ]);

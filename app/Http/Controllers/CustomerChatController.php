@@ -502,7 +502,7 @@ class CustomerChatController extends Controller
                 $order,
                 $thread,
                 $request->validated(),
-                $request->file('foto_referensi')
+                $request->file('foto_referensi', [])
             );
         } catch (ValidationException $exception) {
             $firstMessage = collect($exception->errors())->flatten()->first() ?? 'Gagal menambahkan item kue custom.';

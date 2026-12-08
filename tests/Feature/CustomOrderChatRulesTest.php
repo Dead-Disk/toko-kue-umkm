@@ -216,7 +216,10 @@ class CustomOrderChatRulesTest extends TestCase
             'base_product_id' => $baseProduct->id,
             'jumlah' => 2,
             'deskripsi_custom' => 'Kue kedua warna biru laut',
-            'foto_referensi' => UploadedFile::fake()->image('kue2.png', 50, 50),
+            'foto_referensi' => [
+                UploadedFile::fake()->create('kue2.jpg', 100, 'image/jpeg'),
+                UploadedFile::fake()->create('kue2-varian.jpg', 100, 'image/jpeg'),
+            ],
         ]);
 
         $response->assertCreated()
@@ -233,6 +236,7 @@ class CustomOrderChatRulesTest extends TestCase
         $addedItem = $order->items()->latest('id')->firstOrFail();
         $this->assertSame('Kue kedua warna biru laut', $addedItem->deskripsi_custom);
         Storage::disk('local')->assertExists($addedItem->foto_referensi);
+        Storage::disk('local')->assertExists($addedItem->foto_referensi_kedua);
 
         $this->assertDatabaseHas('chat_messages', [
             'thread_id' => $thread->id,

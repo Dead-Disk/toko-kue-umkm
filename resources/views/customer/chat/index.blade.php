@@ -657,8 +657,8 @@
                     </div>
 
                     <div>
-                        <label for="modal_foto_referensi" class="block text-xs font-bold text-stone-700 mb-1">Foto Referensi (Opsional)</label>
-                        <input type="file" id="modal_foto_referensi" name="foto_referensi" accept="image/*" class="w-full text-xs text-stone-600 border border-stone-200 rounded-xl p-2 bg-stone-50/40">
+                        <label for="modal_foto_referensi" class="block text-xs font-bold text-stone-700 mb-1">Foto Referensi (Opsional, maks. 2 foto)</label>
+                        <input type="file" id="modal_foto_referensi" name="foto_referensi[]" accept="image/*" multiple class="w-full text-xs text-stone-600 border border-stone-200 rounded-xl p-2 bg-stone-50/40">
                     </div>
 
                     <div class="rounded-xl bg-[#FAF2EE] border border-[#F4E1D9] p-3 flex items-center justify-between text-xs">

@@ -151,7 +151,7 @@ Route::prefix('admin')->name('admin.')->middleware('auth')->group(function () {
         // File sensitif dari private storage: bukti pembayaran & foto custom cake.
         Route::get('pesanan/{order}/bukti-pembayaran', [AdminOrderController::class, 'viewBuktiPembayaran'])
             ->name('orders.bukti');
-        Route::get('pesanan/{order}/custom-photo', [AdminOrderController::class, 'viewCustomPhoto'])
+        Route::get('pesanan/{order}/custom-photo/{photo?}', [AdminOrderController::class, 'viewCustomPhoto'])
             ->name('orders.custom_photo');
 
         // Chat Pembeli ↔ Penjual (Admin/Owner selalu bisa, Staff jika can_chat aktif)
@@ -241,7 +241,7 @@ Route::prefix('staff')->name('staff.')->middleware(['auth', 'role:staff'])->grou
     // File sensitif dari private storage: bukti pembayaran & foto custom cake.
     Route::get('pesanan/{order}/bukti-pembayaran', [StaffOrderController::class, 'viewBuktiPembayaran'])
         ->name('orders.bukti');
-    Route::get('pesanan/{order}/custom-photo', [StaffOrderController::class, 'viewCustomPhoto'])
+    Route::get('pesanan/{order}/custom-photo/{photo?}', [StaffOrderController::class, 'viewCustomPhoto'])
         ->name('orders.custom_photo');
 
     // Stok produk (termasuk aksi cepat stok & status) dan daftar kategori (read-only).

@@ -16,6 +16,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'catatan',
     'deskripsi_custom',
     'foto_referensi',
+    'foto_referensi_kedua',
     'ukuran_kue',
     'rasa_kue',
     'addons',

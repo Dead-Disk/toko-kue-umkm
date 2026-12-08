@@ -257,19 +257,21 @@
                             {{-- Foto Referensi Desain --}}
                             <div>
                                 <label for="foto_referensi" class="block text-xs font-bold text-stone-700 mb-1.5">
-                                    Foto Referensi Desain Kue <span class="text-stone-400 font-normal">(opsional)</span>
+                                    Foto Referensi Desain Kue <span class="text-stone-400 font-normal">(opsional, maks. 2 foto)</span>
                                 </label>
                                 <input type="file"
                                        id="foto_referensi"
-                                       name="foto_referensi"
+                                       name="foto_referensi[]"
                                        accept="image/*"
+                                       multiple
                                        class="w-full text-xs text-stone-600 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[#6B0F1A]/10 file:text-[#6B0F1A] hover:file:bg-[#6B0F1A]/20 cursor-pointer border border-stone-200 rounded-xl p-2 bg-stone-50/30 focus:outline-none focus:border-[#6B0F1A]">
+                                <p class="text-[11px] text-stone-500 mt-1">Pilih maksimal dua foto. Jika mengunggah ulang, foto sebelumnya akan diganti.</p>
                                 @if (! empty($draft['foto_referensi']))
                                     <p class="text-[11px] text-emerald-600 mt-1.5 flex items-center gap-1 font-medium">
                                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
                                         </svg>
-                                        Foto tersimpan: {{ basename($draft['foto_referensi']) }} (biarkan kosong bila tidak ingin mengganti)
+                                        {{ count((array) $draft['foto_referensi']) }} foto referensi tersimpan.
                                     </p>
                                 @endif
                             </div>

@@ -200,9 +200,12 @@ class AdminOrderController extends PanelController
     /**
      * Kirim foto referensi custom cake dari private storage. Hanya admin/staf yang login.
      */
-    public function viewCustomPhoto(Order $order): BinaryFileResponse
+    public function viewCustomPhoto(Order $order, int $photo = 1): BinaryFileResponse
     {
-        $foto = $order->items()->whereNotNull('foto_referensi')->value('foto_referensi');
+        abort_unless(in_array($photo, [1, 2], true), 404);
+
+        $column = $photo === 2 ? 'foto_referensi_kedua' : 'foto_referensi';
+        $foto = $order->items()->whereNotNull($column)->value($column);
 
         return $this->privateFileResponse($foto);
     }

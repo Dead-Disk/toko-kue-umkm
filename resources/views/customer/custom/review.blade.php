@@ -159,10 +159,10 @@
                             <div class="p-3.5 flex flex-col sm:flex-row sm:justify-between sm:items-center gap-1.5 bg-white">
                                 <span class="text-stone-500 font-medium shrink-0">Foto Referensi</span>
                                 <div class="text-left sm:text-right">
-                                    @if(session('temp_foto'))
+                                    @if(count((array) session('temp_foto', [])) > 0)
                                         <span class="text-emerald-700 font-medium inline-flex items-center gap-1">
                                             <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                            Foto referensi sudah diunggah.
+                                            {{ count((array) session('temp_foto', [])) }} foto referensi sudah diunggah.
                                         </span>
                                     @else
                                         <span class="text-stone-400 italic"><span>Tidak ada foto referensi</span></span>

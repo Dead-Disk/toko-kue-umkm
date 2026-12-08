@@ -22,7 +22,8 @@ class TokoKueViewsTest extends TestCase
         $response->assertOk();
         $response->assertSee('Lanjut ke Ringkasan Pesanan');
         $response->assertSee('enctype="multipart/form-data"', false);
-        $response->assertSee('name="foto_referensi"', false);
+        $response->assertSee('name="foto_referensi[]"', false);
+        $response->assertSee('multiple', false);
         $response->assertSee('name="jumlah"', false);
         $response->assertSee('name="opsi_pengiriman"', false);
         $response->assertSee('name="alamat_lengkap"', false);

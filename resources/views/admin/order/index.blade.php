@@ -528,15 +528,16 @@
                                         @endif
 
                                         <!-- Foto Referensi Custom Cake -->
-                                        @php($customPhoto = $order->items->first()?->foto_referensi)
-                                        @if ($customPhoto)
-                                            <a href="{{ route('admin.orders.custom_photo', $order) }}"
-                                               target="_blank"
-                                               title="Lihat Foto Referensi"
-                                               class="w-8 h-8 rounded-lg overflow-hidden border border-amber-200 bg-amber-50 hover:opacity-80 transition-opacity inline-block shrink-0">
-                                                <img src="{{ route('admin.orders.custom_photo', $order) }}" alt="Foto Referensi" class="w-full h-full object-cover">
-                                            </a>
-                                        @endif
+                                        @foreach ([$order->items->first()?->foto_referensi, $order->items->first()?->foto_referensi_kedua] as $photoIndex => $customPhoto)
+                                            @if ($customPhoto)
+                                                <a href="{{ route('admin.orders.custom_photo', [$order, $photoIndex + 1]) }}"
+                                                   target="_blank"
+                                                   title="Lihat Foto Referensi {{ $photoIndex + 1 }}"
+                                                   class="w-8 h-8 rounded-lg overflow-hidden border border-amber-200 bg-amber-50 hover:opacity-80 transition-opacity inline-block shrink-0">
+                                                    <img src="{{ route('admin.orders.custom_photo', [$order, $photoIndex + 1]) }}" alt="Foto Referensi {{ $photoIndex + 1 }}" class="w-full h-full object-cover">
+                                                </a>
+                                            @endif
+                                        @endforeach
                                     </div>
                                 </td>
 
