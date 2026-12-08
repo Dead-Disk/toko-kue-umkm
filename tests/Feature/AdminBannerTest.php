@@ -188,6 +188,9 @@ class AdminBannerTest extends TestCase
         $response->assertSee($banner1->gambar_url, false);
         $response->assertSee($banner2->gambar_url, false);
         $response->assertSee('aspect-[16/9]');
+        $response->assertSee('id="customerBannerTrack" class="relative w-full aspect-[16/9]', false);
+        $response->assertSee('grid-cols-1 lg:grid-cols-12', false);
+        $response->assertSee('min-h-[620px] sm:min-h-[700px] lg:min-h-[430px]', false);
         $response->assertSee('data-interval="5000"', false);
         $response->assertDontSee('tidak ada banner');
     }

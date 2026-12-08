@@ -88,10 +88,10 @@
 
 @media (min-width: 640px) {
     .hero-cake-stage {
-        --r-tl: 168px;
-        --r-tr: 164px;
-        --r-bl: 176px;
-        --r-br: 170px;
+        --r-tl: 140px;
+        --r-tr: 136px;
+        --r-bl: 148px;
+        --r-br: 142px;
     }
 }
 
